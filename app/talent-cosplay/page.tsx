@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 type Photo = {
   id: string;
@@ -53,22 +53,35 @@ export default function TalentCosplayPage() {
   const [photoPreviews, setPhotoPreviews] = useState<{ name: string; url: string }[]>([]);
   const [bookingDate, setBookingDate] = useState("");
   const [month, setMonth] = useState(() => new Date());
+  const catalogRequestId = useRef(0);
 
   const loadCatalog = useCallback(async () => {
+    const requestId = ++catalogRequestId.current;
     setLoading(true);
+    setLoadError("");
     try {
       const response = await fetch(`/api/talents?_fresh=${Date.now()}`, {
         cache: "no-store",
+        credentials: "same-origin",
         headers: { "Cache-Control": "no-cache, no-store", "Pragma": "no-cache" },
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Gagal memuat talent.");
-      setTalents(result.talents || []);
+      if (!result || !Array.isArray(result.talents)) {
+        throw new Error("Format data katalog talent tidak valid.");
+      }
+
+      // Ignore older requests that finish after a newer refresh.
+      if (requestId !== catalogRequestId.current) return;
+      setTalents(result.talents);
       setLoadError("");
     } catch (error) {
+      if (requestId !== catalogRequestId.current) return;
+      // Never leave previously loaded cards on screen when the source API fails.
+      setTalents([]);
       setLoadError(error instanceof Error ? error.message : "Gagal memuat talent.");
     } finally {
-      setLoading(false);
+      if (requestId === catalogRequestId.current) setLoading(false);
     }
   }, []);
 
