@@ -39,16 +39,22 @@ async function buildTalentList(admin: boolean) {
     .in("talent_id", ids)
     .order("sort_order", { ascending: true });
 
-  const bookingQuery = supabase.from(admin ? "talent_bookings" : "public_talent_bookings")
-    .select(admin ? "talent_id,booking_date,status" : "talent_id,booking_date,status")
-    .in("talent_id", ids)
-    .gte("booking_date", new Date().toISOString().slice(0, 10))
-    .order("booking_date", { ascending: true });
+  const bookingResult = admin
+    ? await supabase.from("talent_bookings")
+        .select("talent_id,booking_date,status")
+        .in("talent_id", ids)
+        .gte("booking_date", new Date().toISOString().slice(0, 10))
+        .order("booking_date", { ascending: true })
+    : await supabase.from("public_talent_bookings")
+        .select("talent_id,booking_date,status")
+        .in("talent_id", ids)
+        .gte("booking_date", new Date().toISOString().slice(0, 10))
+        .order("booking_date", { ascending: true });
 
-  const [{ data: photos, error: photoError }, { data: bookings, error: bookingError }] =
-    await Promise.all([photoQuery, bookingQuery]);
+  const { data: photos, error: photoError } = await photoQuery;
   if (photoError) throw photoError;
-  if (bookingError) throw bookingError;
+  if (bookingResult.error) throw bookingResult.error;
+  const bookings = bookingResult.data;
 
   const safePhotos = await Promise.all((photos || []).map(async (photo) => ({
     id: photo.id,
