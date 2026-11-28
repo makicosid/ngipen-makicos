@@ -1,61 +1,244 @@
 import { NextRequest } from "next/server";
-import { getTalentSupabase, signTalentPath, talentJson } from "../../../lib/talent-server";
+import {
+  getTalentSupabase,
+  requireTalentAdmin,
+  signTalentPath,
+  talentJson,
+  TALENT_BUCKET,
+} from "../../../lib/talent-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const TALENT_FIELDS = "id,name,age,region,talent_type,role,is_active,created_at,updated_at";
+const PUBLIC_TALENT_FIELDS = "id,name,region,talent_type,role,created_at,updated_at";
+const validText = (value: unknown, max: number) =>
+  typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
+
+async function buildTalentList(admin: boolean) {
+  const supabase = getTalentSupabase();
+  const fields = admin ? TALENT_FIELDS : PUBLIC_TALENT_FIELDS;
+  let query = supabase.from("talents").select(fields);
+  if (!admin) query = query.eq("is_active", true);
+  query = query.order(admin ? "created_at" : "name", { ascending: !admin });
+
+  const { data: talents, error } = await query;
+  if (error) throw error;
+
+  const ids = (talents || []).map((talent) => talent.id);
+  if (!ids.length) return [];
+
+  const photoQuery = supabase.from("talent_photos")
+    .select("id,talent_id,sort_order,is_primary,optimized_storage_path,thumbnail_storage_path")
+    .in("talent_id", ids)
+    .order("sort_order", { ascending: true });
+
+  const bookingQuery = supabase.from(admin ? "talent_bookings" : "public_talent_bookings")
+    .select(admin ? "talent_id,booking_date,status" : "talent_id,booking_date,status")
+    .in("talent_id", ids)
+    .gte("booking_date", new Date().toISOString().slice(0, 10))
+    .order("booking_date", { ascending: true });
+
+  const [{ data: photos, error: photoError }, { data: bookings, error: bookingError }] =
+    await Promise.all([photoQuery, bookingQuery]);
+  if (photoError) throw photoError;
+  if (bookingError) throw bookingError;
+
+  const safePhotos = await Promise.all((photos || []).map(async (photo) => ({
+    id: photo.id,
+    talent_id: photo.talent_id,
+    sort_order: photo.sort_order,
+    is_primary: photo.is_primary,
+    preview_url: await signTalentPath(photo.optimized_storage_path, 600),
+    thumbnail_url: await signTalentPath(photo.thumbnail_storage_path, 600),
+  })));
+
+  return (talents || []).map((talent) => ({
+    ...talent,
+    photos: safePhotos.filter((photo) => photo.talent_id === talent.id),
+    bookings: (bookings || [])
+      .filter((booking) => booking.talent_id === talent.id)
+      .map((booking) => ({ date: booking.booking_date, status: booking.status })),
+  }));
+}
+
 export async function GET(request: NextRequest) {
   try {
-    const supabase = getTalentSupabase();
-    const talentId = request.nextUrl.searchParams.get("id");
-    // Read directly from the source table so deleted/inactive records cannot
-    // survive through a stale or materialized public view.
-    let query = supabase.from("talents")
-      .select("id,name,region,talent_type,role,created_at,updated_at")
-      .eq("is_active", true)
-      .order("name", { ascending: true });
-    if (talentId) query = query.eq("id", talentId);
-    const { data: talents, error } = await query;
-    if (error) {
-      console.error("Talent catalog query failed:", error.message);
-      return talentJson({ error: "Gagal memuat katalog talent." }, 500);
+    const adminMode = request.nextUrl.searchParams.get("admin") === "1";
+    if (adminMode && !(await requireTalentAdmin(request))) {
+      return talentJson({ error: "Sesi admin tidak valid." }, 401);
     }
-    const ids = (talents || []).map((talent) => talent.id);
-    if (!ids.length) return talentJson({ success: true, talents: [] });
 
-    const [{ data: photos, error: photoError }, { data: bookings, error: bookingError }] = await Promise.all([
-      supabase.from("talent_photos")
-        .select("id,talent_id,sort_order,is_primary,optimized_storage_path,thumbnail_storage_path")
-        .in("talent_id", ids)
-        .order("sort_order", { ascending: true }),
-      supabase.from("public_talent_bookings")
-        .select("talent_id,booking_date,status")
-        .in("talent_id", ids)
-        .gte("booking_date", new Date().toISOString().slice(0, 10))
-        .order("booking_date", { ascending: true }),
-    ]);
-    if (photoError || bookingError) {
-      console.error("Talent catalog details query failed.");
-      return talentJson({ error: "Gagal memuat detail katalog talent." }, 500);
-    }
-    const photoRows = await Promise.all((photos || []).map(async (photo) => ({
-      id: photo.id,
-      talent_id: photo.talent_id,
-      sort_order: photo.sort_order,
-      is_primary: photo.is_primary,
-      preview_url: await signTalentPath(photo.optimized_storage_path, 600),
-      thumbnail_url: await signTalentPath(photo.thumbnail_storage_path, 600),
-    })));
-    const result = (talents || []).map((talent) => ({
-      ...talent,
-      photos: photoRows.filter((photo) => photo.talent_id === talent.id),
-      bookings: (bookings || [])
-        .filter((booking) => booking.talent_id === talent.id)
-        .map((booking) => ({ date: booking.booking_date, status: booking.status })),
-    }));
-    return talentJson({ success: true, talents: result });
+    const talents = await buildTalentList(adminMode);
+    return talentJson({ success: true, talents });
   } catch (error) {
-    console.error("Talent catalog API failed:", error);
-    return talentJson({ error: "Terjadi kesalahan pada server." }, 500);
+    console.error("Talent list failed:", error);
+    return talentJson({ error: "Gagal memuat data talent." }, 500);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    if (request.headers.get("origin") !== request.nextUrl.origin) {
+      return talentJson({ error: "Permintaan tidak diizinkan." }, 403);
+    }
+    if (!(await requireTalentAdmin(request))) {
+      return talentJson({ error: "Sesi admin tidak valid." }, 401);
+    }
+
+    const body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        (body.is_active !== undefined && typeof body.is_active !== "boolean") ||
+        !validText(body.name, 120) || !validText(body.region, 150) ||
+        !["COSPLAY", "EVENT"].includes(body.talent_type) ||
+        !validText(body.role, 120) ||
+        !Number.isInteger(body.age) || body.age < 1 || body.age > 120) {
+      return talentJson({ error: "Data talent tidak valid. Periksa nama, usia, wilayah, tipe, dan role." }, 400);
+    }
+
+    const supabase = getTalentSupabase();
+    const { data, error } = await supabase.from("talents").insert({
+      name: body.name.trim(),
+      age: body.age,
+      region: body.region.trim(),
+      talent_type: body.talent_type,
+      role: body.role.trim(),
+      is_active: body.is_active !== false,
+    }).select(TALENT_FIELDS).single();
+    if (error) throw error;
+
+    return talentJson({ success: true, talent: data }, 201);
+  } catch (error) {
+    console.error("Create talent failed:", error);
+    return talentJson({ error: "Gagal menambahkan talent." }, 500);
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    if (request.headers.get("origin") !== request.nextUrl.origin) {
+      return talentJson({ error: "Permintaan tidak diizinkan." }, 403);
+    }
+    if (!(await requireTalentAdmin(request))) {
+      return talentJson({ error: "Sesi admin tidak valid." }, 401);
+    }
+
+    const body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id)) {
+      return talentJson({ error: "ID talent tidak valid." }, 400);
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (body.name !== undefined) {
+      if (!validText(body.name, 120)) return talentJson({ error: "Nama talent tidak valid." }, 400);
+      updates.name = body.name.trim();
+    }
+    if (body.age !== undefined) {
+      if (!Number.isInteger(body.age) || body.age < 1 || body.age > 120) return talentJson({ error: "Usia tidak valid." }, 400);
+      updates.age = body.age;
+    }
+    if (body.region !== undefined) {
+      if (!validText(body.region, 150)) return talentJson({ error: "Wilayah tidak valid." }, 400);
+      updates.region = body.region.trim();
+    }
+    if (body.talent_type !== undefined) {
+      if (!["COSPLAY", "EVENT"].includes(body.talent_type)) return talentJson({ error: "Tipe talent tidak valid." }, 400);
+      updates.talent_type = body.talent_type;
+    }
+    if (body.role !== undefined) {
+      if (!validText(body.role, 120)) return talentJson({ error: "Role tidak valid." }, 400);
+      updates.role = body.role.trim();
+    }
+    if (body.is_active !== undefined) {
+      if (typeof body.is_active !== "boolean") return talentJson({ error: "Status talent tidak valid." }, 400);
+      updates.is_active = body.is_active;
+    }
+    if (!Object.keys(updates).length) {
+      return talentJson({ error: "Tidak ada perubahan yang dikirim." }, 400);
+    }
+
+    const supabase = getTalentSupabase();
+    const { data, error } = await supabase.from("talents").update(updates)
+      .eq("id", body.id).select(TALENT_FIELDS).maybeSingle();
+    if (error) throw error;
+    if (!data) return talentJson({ error: "Talent tidak ditemukan." }, 404);
+
+    return talentJson({ success: true, talent: data });
+  } catch (error) {
+    console.error("Update talent failed:", error);
+    return talentJson({ error: "Gagal memperbarui talent." }, 500);
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    if (request.headers.get("origin") !== request.nextUrl.origin) {
+      return talentJson({ error: "Permintaan tidak diizinkan." }, 403);
+    }
+    if (!(await requireTalentAdmin(request))) {
+      return talentJson({ error: "Sesi admin tidak valid." }, 401);
+    }
+
+    const id = request.nextUrl.searchParams.get("id") || "";
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      return talentJson({ error: "ID talent tidak valid." }, 400);
+    }
+
+    const supabase = getTalentSupabase();
+    const { data: existing, error: lookupError } = await supabase.from("talents")
+      .select("id").eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) return talentJson({ error: "Talent tidak ditemukan." }, 404);
+
+    // Snapshot photo paths before removing dependent rows.
+    const { data: photos, error: photosError } = await supabase.from("talent_photos")
+      .select("id,original_storage_path,optimized_storage_path,thumbnail_storage_path")
+      .eq("talent_id", id);
+    if (photosError) throw photosError;
+
+    // Delete dependent records explicitly; do not rely on implicit FK cascade.
+    const { error: bookingDeleteError } = await supabase.from("talent_bookings")
+      .delete().eq("talent_id", id);
+    if (bookingDeleteError) throw bookingDeleteError;
+
+    const { error: photoDeleteError } = await supabase.from("talent_photos")
+      .delete().eq("talent_id", id);
+    if (photoDeleteError) throw photoDeleteError;
+
+    const { data: deleted, error: deleteError } = await supabase.from("talents")
+      .delete().eq("id", id).select("id").maybeSingle();
+    if (deleteError) throw deleteError;
+    if (!deleted) return talentJson({ error: "Talent tidak berhasil dihapus." }, 409);
+
+    const { data: remaining, error: verifyError } = await supabase.from("talents")
+      .select("id").eq("id", id).maybeSingle();
+    if (verifyError) throw verifyError;
+    if (remaining) return talentJson({ error: "Penghapusan belum terverifikasi." }, 500);
+
+    const storagePaths = Array.from(new Set((photos || []).flatMap((photo) => [
+      photo.original_storage_path,
+      photo.optimized_storage_path,
+      photo.thumbnail_storage_path,
+    ]).filter((path): path is string => typeof path === "string" && path.length > 0)));
+
+    let cleanupPending = false;
+    if (storagePaths.length) {
+      const { error: storageError } = await supabase.storage.from(TALENT_BUCKET).remove(storagePaths);
+      if (storageError) {
+        cleanupPending = true;
+        console.error("Deleted talent storage cleanup failed:", storageError.message);
+      }
+    }
+
+    return talentJson({
+      success: true,
+      deletedId: id,
+      cleanupPending,
+      ...(cleanupPending ? { warning: "Profil talent sudah dihapus, tetapi sebagian file foto belum berhasil dibersihkan." } : {}),
+    });
+  } catch (error) {
+    console.error("Delete talent failed:", error);
+    return talentJson({ error: "Gagal menghapus talent." }, 500);
   }
 }
