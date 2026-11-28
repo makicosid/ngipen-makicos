@@ -42,6 +42,8 @@ export default function TalentCosplayPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [regionFilter, setRegionFilter] = useState("ALL");
+  const [currentPage, setCurrentPage] = useState(1);
+  const TALENTS_PER_PAGE = 8;
   const [selected, setSelected] = useState<Talent | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -150,6 +152,20 @@ export default function TalentCosplayPage() {
     return matchesSearch && (typeFilter === "ALL" || talent.talent_type === typeFilter) &&
       (regionFilter === "ALL" || talent.region === regionFilter);
   }), [talents, search, typeFilter, regionFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / TALENTS_PER_PAGE));
+  const paginatedTalents = useMemo(
+    () => filtered.slice((currentPage - 1) * TALENTS_PER_PAGE, currentPage * TALENTS_PER_PAGE),
+    [filtered, currentPage],
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, typeFilter, regionFilter]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const refresh = async () => {
     await loadCatalog();
@@ -379,7 +395,7 @@ export default function TalentCosplayPage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:py-10">
+      <section id="talent-catalog" className="mx-auto max-w-7xl scroll-mt-6 px-4 py-8 sm:py-10">
         <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div><p className="text-xs font-black tracking-[.2em] text-red-600">DISCOVER OUR TALENTS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">Jelajahi Talent</h2><p className="mt-1 text-sm text-gray-500">Pilih talent sesuai kebutuhan project kamu.</p></div>
           {isAdmin && <button onClick={() => setAdminOpen((open) => !open)} className="rounded-xl bg-gray-900 px-4 py-3 text-xs font-black text-white dark:bg-white dark:text-gray-900">{adminOpen ? "Tutup Panel Admin" : "Kelola Talent ↗"}</button>}
@@ -393,31 +409,54 @@ export default function TalentCosplayPage() {
 
         {notice && <div className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{notice}</div>}
         {loadError && <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{loadError}</div>}
-        {loading ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{[1,2,3].map((item) => <div key={item} className="h-80 animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-800" />)}</div> :
-          filtered.length ? <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((talent) => {
-              const cover = talent.photos.find((photo) => photo.is_primary) || talent.photos[0];
-              return <article key={talent.id} className="group overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900">
-                <button onClick={() => { setSelected(talent); setMonth(new Date()); }} className="block w-full text-left">
-                  <div
-                    className="relative aspect-[4/3] overflow-hidden bg-gray-100 dark:bg-gray-800 select-none"
+        {loading ? <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">{[1,2,3,4,5,6,7,8].map((item) => <div key={item} className="h-80 animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-800" />)}</div> :
+          filtered.length ? <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
+              {paginatedTalents.map((talent) => {
+                const cover = talent.photos.find((photo) => photo.is_primary) || talent.photos[0];
+                return <article key={talent.id} className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-1 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
+                  <button
+                    type="button"
+                    onClick={() => { setSelected(talent); setMonth(new Date()); }}
                     onContextMenu={(event) => event.preventDefault()}
-                    style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
+                    className="block w-full text-left"
                   >
-                    {cover?.preview_url ? <img src={cover.preview_url} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
-                    <span className="absolute left-3 top-3 rounded-full bg-red-600 px-3 py-1 text-[10px] font-black tracking-wider text-white">{talent.talent_type}</span>
-                    <span className="absolute bottom-3 right-3 rounded-full bg-black/60 px-3 py-1 text-[10px] font-bold text-white">{talent.photos.length} FOTO</span>
+                    <div
+                      className="relative aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800 select-none"
+                      style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
+                    >
+                      {cover?.preview_url ? <img src={cover.preview_url} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
+                      <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-1 text-[9px] font-black tracking-wider text-white md:left-3 md:top-3 md:px-3 md:text-[10px]">{talent.talent_type}</span>
+                      <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-1 text-[9px] font-bold text-white md:bottom-3 md:right-3 md:px-3 md:text-[10px]">{talent.photos.length} FOTO</span>
+                    </div>
+                    <div className="relative min-h-[142px] p-3 pb-12 md:min-h-[174px] md:p-3 lg:min-h-[190px]">
+                      <h3 className="line-clamp-2 min-h-10 pr-1 text-sm font-bold md:text-base">{talent.name}</h3>
+                      <p className="mt-1 line-clamp-2 text-xs font-semibold text-red-600">{talent.role}</p>
+                      <p className="mt-2 truncate text-xs text-gray-500 dark:text-gray-400">⌖ {talent.region}</p>
+                      <img src="/mascots/kitsune-chan-head.png" alt="" aria-hidden="true" className="ngipen-fox-sticker pointer-events-none absolute bottom-1 right-2 h-10 w-10 object-contain drop-shadow-sm md:h-12 md:w-12" />
+                    </div>
+                  </button>
+                  <div className="flex items-center justify-between border-t border-red-100 bg-gradient-to-r from-white via-red-50/40 to-white px-3 py-2 dark:border-red-950 dark:from-gray-900 dark:via-red-950/20 dark:to-gray-900">
+                    <span className="text-[10px] font-semibold text-gray-500 md:text-xs">{talent.talent_type === "COSPLAY" ? "COSPLAY TALENT" : "EVENT TALENT"}</span>
+                    <button type="button" onClick={() => { setSelected(talent); setMonth(new Date()); }} className="text-xs font-bold text-red-600">Detail ↗</button>
                   </div>
-                  <div className="p-5">
-                    <p className="text-lg font-black">{talent.name}</p>
-                    <p className="mt-1 text-sm font-semibold text-red-600">{talent.role}</p>
-                    <p className="mt-3 text-xs text-gray-500">⌖ {talent.region}</p>
-                    <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4 text-xs font-bold dark:border-gray-800"><span className="text-gray-500">Lihat profil & kalender</span><span className="text-red-600">Detail ↗</span></div>
-                  </div>
-                </button>
-              </article>;
-            })}
-          </div> : <div className="rounded-2xl border border-dashed border-gray-300 px-5 py-16 text-center dark:border-gray-700"><p className="text-3xl">✦</p><p className="mt-3 font-bold">Belum ada talent yang ditampilkan</p><p className="mt-1 text-sm text-gray-500">Coba ubah kata kunci atau filter pencarian.</p></div>}
+                </article>;
+              })}
+            </div>
+            <div className="mt-7 flex flex-col items-center justify-between gap-3 sm:flex-row">
+              <p className="text-xs text-gray-500">
+                Menampilkan {(currentPage - 1) * TALENTS_PER_PAGE + 1}–{Math.min(currentPage * TALENTS_PER_PAGE, filtered.length)} dari {filtered.length} talent
+              </p>
+              <nav aria-label="Navigasi halaman katalog talent" className="flex flex-wrap items-center justify-center gap-1.5">
+                <button type="button" disabled={currentPage === 1} onClick={() => { setCurrentPage((page) => Math.max(1, page - 1)); document.getElementById("talent-catalog")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700">‹ Sebelumnya</button>
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                  <button key={page} type="button" aria-current={currentPage === page ? "page" : undefined} onClick={() => { setCurrentPage(page); document.getElementById("talent-catalog")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={`min-w-9 rounded-lg px-3 py-2 text-xs font-black transition ${currentPage === page ? "bg-red-600 text-white" : "border border-gray-200 text-gray-600 hover:border-red-300 hover:text-red-600 dark:border-gray-700 dark:text-gray-300"}`}>{page}</button>
+                ))}
+                <button type="button" disabled={currentPage === totalPages} onClick={() => { setCurrentPage((page) => Math.min(totalPages, page + 1)); document.getElementById("talent-catalog")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700">Berikutnya ›</button>
+              </nav>
+              <p className="text-xs text-gray-500 sm:hidden">Halaman {currentPage} dari {totalPages}</p>
+            </div>
+          </> : <div className="rounded-2xl border border-dashed border-gray-300 px-5 py-16 text-center dark:border-gray-700"><p className="text-3xl">✦</p><p className="mt-3 font-bold">Belum ada talent yang ditampilkan</p><p className="mt-1 text-sm text-gray-500">Coba ubah kata kunci atau filter pencarian.</p></div>}
       </section>
 
       {adminOpen && isAdmin && <section className="mx-auto max-w-7xl px-4 pb-12">
