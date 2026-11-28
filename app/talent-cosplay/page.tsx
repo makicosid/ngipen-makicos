@@ -49,7 +49,8 @@ export default function TalentCosplayPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [selectedPhotoFiles, setSelectedPhotoFiles] = useState<File[]>([]);
+  const [photoPreviews, setPhotoPreviews] = useState<{ name: string; url: string }[]>([]);
   const [bookingDate, setBookingDate] = useState("");
   const [month, setMonth] = useState(() => new Date());
 
@@ -79,6 +80,12 @@ export default function TalentCosplayPage() {
     const savedTheme = window.localStorage.getItem("ngipen_theme");
     document.documentElement.classList.toggle("dark", savedTheme === "dark");
   }, []);
+
+  useEffect(() => {
+    const previews = selectedPhotoFiles.map((file) => ({ name: file.name, url: URL.createObjectURL(file) }));
+    setPhotoPreviews(previews);
+    return () => previews.forEach((preview) => URL.revokeObjectURL(preview.url));
+  }, [selectedPhotoFiles]);
 
   useEffect(() => {
     void loadCatalog();
@@ -135,22 +142,47 @@ export default function TalentCosplayPage() {
       if (!response.ok) throw new Error(result.error || "Gagal menyimpan talent.");
 
       const savedTalentId = form.id || result.talent?.id;
-      if (photoFile && savedTalentId) {
-        try {
-          await uploadPhoto(savedTalentId, photoFile);
-        } catch (photoError) {
-          throw new Error("Data talent berhasil disimpan, tetapi foto gagal diunggah. " + (photoError instanceof Error ? photoError.message : "Silakan unggah ulang dari daftar talent."));
+      if (selectedPhotoFiles.length && savedTalentId) {
+        const uploaded = await uploadPhotos(savedTalentId, selectedPhotoFiles);
+        if (uploaded !== selectedPhotoFiles.length) {
+          throw new Error("Profil tersimpan dan " + uploaded + " dari " + selectedPhotoFiles.length + " foto berhasil diunggah. Foto yang gagal dapat diunggah ulang dari daftar talent.");
         }
       }
 
       setForm(emptyForm);
-      setPhotoFile(null);
-      setNotice("Data talent dan foto berhasil disimpan.");
+      setSelectedPhotoFiles([]);
+      setNotice("Data talent dan seluruh foto berhasil disimpan.");
       await refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Gagal menyimpan talent.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const uploadPhotos = async (talentId: string, files: File[]) => {
+    if (!files.length) return 0;
+    setUploading(true);
+    setNotice("");
+    let uploaded = 0;
+    try {
+      for (const [index, file] of files.entries()) {
+        const data = new FormData();
+        data.set("talent_id", talentId);
+        data.set("file", file);
+        const response = await fetch("/api/admin/talents/photos", { method: "POST", credentials: "include", body: data });
+        const result = await response.json();
+        if (!response.ok) {
+          setNotice("Upload foto " + (index + 1) + " dari " + files.length + " gagal: " + (result.error || "Terjadi kesalahan."));
+          break;
+        }
+        uploaded += 1;
+        setNotice("Mengunggah foto " + uploaded + " dari " + files.length + "...");
+      }
+      return uploaded;
+    } finally {
+      setUploading(false);
+      if (uploaded > 0) await refresh();
     }
   };
 
@@ -320,13 +352,22 @@ export default function TalentCosplayPage() {
             </fieldset>
             <select value={form.talent_type} onChange={(e) => setForm({ ...form, talent_type: e.target.value as "COSPLAY" | "EVENT" })} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
             <label className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm dark:border-gray-700">
-              <span className="font-bold">Foto talent (opsional, maksimal 8 MB)</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(e) => setPhotoFile(e.target.files?.[0] || null)} className="min-w-0 text-xs" />
-              {photoFile && <span className="truncate text-xs text-gray-500">{photoFile.name}</span>}
-              <span className="text-xs text-gray-500">Foto akan diunggah setelah profil berhasil disimpan. Maksimal 4 foto per talent.</span>
+              <span className="font-bold">Foto talent (pilih hingga 4 foto, maksimal 8 MB per foto)</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} onChange={(e) => {
+                const files = Array.from(e.target.files || []);
+                const currentCount = form.id ? adminTalents.find((talent) => talent.id === form.id)?.photos.length || 0 : 0;
+                const available = Math.max(0, 4 - currentCount);
+                const validFiles = files.filter((file) => ["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 8 * 1024 * 1024);
+                if (files.length > available) setNotice("Maksimal " + available + " foto lagi untuk talent ini.");
+                else if (validFiles.length !== files.length) setNotice("Gunakan JPG, PNG, atau WebP dengan ukuran maksimal 8 MB per foto.");
+                setSelectedPhotoFiles(validFiles.slice(0, available));
+                e.currentTarget.value = "";
+              }} className="min-w-0 text-xs" />
+              {photoPreviews.length > 0 && <div className="flex flex-wrap gap-2">{photoPreviews.map((preview, index) => <div key={preview.name + index} className="relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"><img src={preview.url} alt={"Preview foto " + (index + 1)} className="h-full w-full object-cover" /><button type="button" onClick={() => setSelectedPhotoFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="absolute right-1 top-1 rounded-full bg-red-600 px-1.5 text-xs font-bold text-white" aria-label="Hapus pilihan foto">×</button></div>)}</div>}
+              <span className="text-xs text-gray-500">Foto diunggah berurutan setelah profil berhasil disimpan. Maksimal 4 foto total per talent.</span>
             </label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Tampilkan di katalog publik</label>
-            <div className="flex flex-wrap gap-2 md:col-span-2"><button disabled={saving} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{saving ? "Menyimpan..." : form.id ? "Simpan Perubahan" : "Tambah Talent"}</button>{form.id && <button type="button" onClick={() => { setForm(emptyForm); setPhotoFile(null); }} className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-bold dark:border-gray-700">Batal Edit</button>}</div>
+            <div className="flex flex-wrap gap-2 md:col-span-2"><button disabled={saving} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{saving ? "Menyimpan..." : form.id ? "Simpan Perubahan" : "Tambah Talent"}</button>{form.id && <button type="button" onClick={() => { setForm(emptyForm); setSelectedPhotoFiles([]); }} className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-bold dark:border-gray-700">Batal Edit</button>}</div>
           </form>
           <div className="mt-8 space-y-4">
             {adminTalents.map((talent) => <div key={talent.id} className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
@@ -336,7 +377,7 @@ export default function TalentCosplayPage() {
               </div>
               <div className="mt-4 flex flex-wrap gap-3">
                 {(talent.photos || []).map((photo) => <div key={photo.id} className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">{photo.preview_url && <img src={photo.preview_url} alt={`Foto ${photo.sort_order} ${talent.name}`} className="h-full w-full object-cover" />}<span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">#{photo.sort_order}</span><button onClick={() => void deletePhoto(photo.id)} className="absolute right-1 top-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white">×</button></div>)}
-                {(talent.photos?.length || 0) < 4 && <label className="flex h-24 w-24 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:border-red-500"><span className="text-2xl">+</span>Tambah foto<input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading} onChange={(e) => { void uploadPhoto(talent.id, e.target.files?.[0]); e.currentTarget.value = ""; }} /></label>}
+                {(talent.photos?.length || 0) < 4 && <label className="flex h-24 w-24 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:border-red-500"><span className="text-2xl">+</span>Tambah foto<input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={uploading} onChange={(e) => { const files = Array.from(e.target.files || []); const remaining = 4 - (talent.photos?.length || 0); if (files.length > remaining) setNotice("Maksimal " + remaining + " foto lagi untuk " + talent.name + "."); const valid = files.filter((file) => ["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 8 * 1024 * 1024).slice(0, remaining); if (valid.length !== Math.min(files.length, remaining)) setNotice("Sebagian file tidak valid. Gunakan JPG, PNG, atau WebP maksimal 8 MB per foto."); void uploadPhotos(talent.id, valid); e.currentTarget.value = ""; }} /></label>}
               </div>
               <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><input type="date" min={today} value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} className="rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm dark:border-gray-700" /><button disabled={!bookingDate} onClick={() => void setBooked(talent.id, bookingDate, true)} className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-gray-900">Tandai Booked</button></div>
               <div className="mt-3 flex flex-wrap gap-2">{talent.bookings.map((booking) => <button key={booking.date} onClick={() => void setBooked(talent.id, booking.date, false)} title="Klik untuk mengembalikan tanggal menjadi tersedia" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">{booking.date} · Booked ×</button>)}</div>
