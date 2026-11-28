@@ -19,22 +19,29 @@ async function buildTalentList(admin: boolean, detailTalentId?: string) {
   const supabase = getTalentSupabase();
   // Keep each select literal so Supabase's generated TypeScript types can
   // infer the row shape correctly (a conditional select string becomes ParserError).
-  let result = admin
-    ? supabase.from("talents").select(TALENT_FIELDS)
-    : supabase.from("talents").select(PUBLIC_TALENT_FIELDS).eq("is_active", true);
+  // Execute each query independently so Supabase infers the selected row
+  // type for both admin and public projections without a union builder type.
+  let talents: Array<{ id: string }> = [];
 
-  if (detailTalentId) {
-    result = result.eq("id", detailTalentId);
+  if (admin) {
+    let query = supabase.from("talents").select(TALENT_FIELDS);
+    if (detailTalentId) query = query.eq("id", detailTalentId);
+    else query = query.order("created_at", { ascending: false });
+
+    const { data, error } = await query;
+    if (error) throw error;
+    talents = data || [];
   } else {
-    result = admin
-      ? result.order("created_at", { ascending: false })
-      : result.order("name", { ascending: true });
+    let query = supabase.from("talents").select(PUBLIC_TALENT_FIELDS).eq("is_active", true);
+    if (detailTalentId) query = query.eq("id", detailTalentId);
+    else query = query.order("name", { ascending: true });
+
+    const { data, error } = await query;
+    if (error) throw error;
+    talents = data || [];
   }
 
-  const { data: talents, error } = result;
-  if (error) throw error;
-
-  const ids = (talents || []).map((talent) => talent.id);
+  const ids = talents.map((talent) => talent.id);
   if (!ids.length) return [];
 
   const photoQuery = supabase.from("talent_photos")
