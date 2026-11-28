@@ -145,7 +145,8 @@ export default function TalentCosplayPage() {
       if (selectedPhotoFiles.length && savedTalentId) {
         const uploaded = await uploadPhotos(savedTalentId, selectedPhotoFiles);
         if (uploaded !== selectedPhotoFiles.length) {
-          throw new Error("Profil tersimpan dan " + uploaded + " dari " + selectedPhotoFiles.length + " foto berhasil diunggah. Foto yang gagal dapat diunggah ulang dari daftar talent.");
+          setSelectedPhotoFiles((current) => current.slice(uploaded));
+          throw new Error("Profil tersimpan dan " + uploaded + " dari " + selectedPhotoFiles.length + " foto berhasil diunggah. File yang belum berhasil tetap dipilih agar bisa dicoba kembali.");
         }
       }
 
