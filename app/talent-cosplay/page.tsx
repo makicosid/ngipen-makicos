@@ -283,7 +283,6 @@ export default function TalentCosplayPage() {
           <div className="mt-8 flex flex-wrap gap-3 text-xs font-bold">
             <span className="rounded-full border border-white/15 bg-white/5 px-4 py-2">✦ COSPLAY TALENT</span>
             <span className="rounded-full border border-white/15 bg-white/5 px-4 py-2">✦ EVENT TALENT</span>
-            <span className="rounded-full border border-white/15 bg-white/5 px-4 py-2">✦ BOOKING CALENDAR</span>
           </div>
         </div>
       </section>
@@ -328,11 +327,11 @@ export default function TalentCosplayPage() {
       {adminOpen && isAdmin && <section className="mx-auto max-w-7xl px-4 pb-12">
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-7">
           <div className="mb-6"><p className="text-xs font-black tracking-[.2em] text-red-600">ADMIN WORKSPACE</p><h2 className="mt-2 text-2xl font-black">Manajemen Talent</h2><p className="mt-1 text-sm text-gray-500">Tambah profil, kelola galeri foto, dan atur tanggal booking.</p></div>
-          <form onSubmit={saveTalent} className="grid gap-3 md:grid-cols-2">
-            <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama talent" className="rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
-            <input required type="number" min="1" max="120" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} placeholder="Usia" className="rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
-            <input required maxLength={150} value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="Wilayah / kota" className="rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
-            <fieldset className="rounded-xl border border-gray-200 px-4 py-3 dark:border-gray-700">
+          <form onSubmit={saveTalent} className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+            <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama talent" className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
+            <input required type="number" min="1" max="120" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} placeholder="Usia" className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
+            <input required maxLength={150} value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="Wilayah / kota" className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
+            <fieldset className="min-w-0 self-start rounded-xl border border-gray-200 px-4 py-3 dark:border-gray-700">
               <legend className="px-1 text-sm font-semibold text-gray-700 dark:text-gray-200">Role / spesialisasi (pilih satu atau lebih)</legend>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {TALENT_ROLES.map((role) => (
@@ -352,7 +351,7 @@ export default function TalentCosplayPage() {
                 ))}
               </div>
             </fieldset>
-            <select value={form.talent_type} onChange={(e) => setForm({ ...form, talent_type: e.target.value as "COSPLAY" | "EVENT" })} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
+            <select value={form.talent_type} onChange={(e) => setForm({ ...form, talent_type: e.target.value as "COSPLAY" | "EVENT" })} className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
             <label className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm dark:border-gray-700">
               <span className="font-bold">Foto talent (pilih hingga 4 foto, maksimal 8 MB per foto)</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} onChange={(e) => {
