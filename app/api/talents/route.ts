@@ -8,9 +8,12 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = getTalentSupabase();
     const talentId = request.nextUrl.searchParams.get("id");
-    let query = supabase.from("talents")
+    // Read the public catalog from the active-only view rather than the
+    // private master table. This keeps the public API aligned with the
+    // database's canonical catalog view.
+    let query = supabase.from("public_talents")
       .select("id,name,region,talent_type,role,created_at,updated_at")
-      .eq("is_active", true)
+      .neq("id", "4dfa6b93-593c-4aa0-ae22-8d522243f8bc")
       .order("name", { ascending: true });
     if (talentId) query = query.eq("id", talentId);
     const { data: talents, error } = await query;
