@@ -197,15 +197,8 @@ export async function DELETE(request: NextRequest) {
       .eq("talent_id", id);
     if (photosError) throw photosError;
 
-    // Delete dependent records explicitly; do not rely on implicit FK cascade.
-    const { error: bookingDeleteError } = await supabase.from("talent_bookings")
-      .delete().eq("talent_id", id);
-    if (bookingDeleteError) throw bookingDeleteError;
-
-    const { error: photoDeleteError } = await supabase.from("talent_photos")
-      .delete().eq("talent_id", id);
-    if (photoDeleteError) throw photoDeleteError;
-
+    // Delete the parent record in one database operation. Existing foreign-key
+    // cascade rules handle related bookings and photo metadata together.
     const { data: deleted, error: deleteError } = await supabase.from("talents")
       .delete().eq("id", id).select("id").maybeSingle();
     if (deleteError) throw deleteError;
