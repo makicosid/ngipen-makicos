@@ -102,11 +102,25 @@ export async function POST(request: NextRequest) {
       .select("id").eq("id", talentId).maybeSingle();
     if (talentError || !talent) return talentJson({ error: "Talent tidak ditemukan." }, 404);
 
+    const replacePhotoId = form.get("replace_photo_id");
+    let photoToReplace: {
+      id: string; talent_id: string; sort_order: number; is_primary: boolean;
+      original_storage_path: string; optimized_storage_path: string; thumbnail_storage_path: string;
+    } | null = null;
+    if (typeof replacePhotoId === "string" && replacePhotoId) {
+      const { data, error } = await supabase.from("talent_photos")
+        .select("id,talent_id,sort_order,is_primary,original_storage_path,optimized_storage_path,thumbnail_storage_path")
+        .eq("id", replacePhotoId).eq("talent_id", talentId).maybeSingle();
+      if (error) throw error;
+      if (!data) return talentJson({ error: "Foto yang akan diganti tidak ditemukan." }, 404);
+      photoToReplace = data;
+    }
+
     const { data: existing, error: existingError } = await supabase.from("talent_photos")
       .select("id,sort_order").eq("talent_id", talentId).order("sort_order", { ascending: false }).limit(1);
     if (existingError) throw existingError;
-    const sortOrder = (existing?.[0]?.sort_order || 0) + 1;
-    if (sortOrder > 4) return talentJson({ error: "Maksimal 4 foto untuk setiap talent." }, 409);
+    const sortOrder = photoToReplace?.sort_order ?? ((existing?.[0]?.sort_order || 0) + 1);
+    if (!photoToReplace && sortOrder > 4) return talentJson({ error: "Maksimal 4 foto untuk setiap talent." }, 409);
 
     const id = randomUUID();
     const originalPath = `talents/${talentId}/original/${id}.${file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp"}`;
@@ -139,10 +153,7 @@ export async function POST(request: NextRequest) {
       uploadedPaths.push(path);
     }
 
-    const { data: photo, error: insertError } = await supabase.from("talent_photos").insert({
-      talent_id: talentId,
-      sort_order: sortOrder,
-      is_primary: sortOrder === 1,
+    const photoValues = {
       storage_bucket: TALENT_BUCKET,
       original_storage_path: originalPath,
       optimized_storage_path: optimizedPath,
@@ -152,10 +163,38 @@ export async function POST(request: NextRequest) {
       optimized_size_bytes: optimized.length,
       image_width: optimizedBase.info.width,
       image_height: optimizedBase.info.height,
-    }).select("id,talent_id,sort_order,is_primary").single();
-    if (insertError) throw insertError;
+    };
+    let photo: { id: string; talent_id: string; sort_order: number; is_primary: boolean };
+    if (photoToReplace) {
+      const { data, error } = await supabase.from("talent_photos")
+        .update(photoValues).eq("id", photoToReplace.id)
+        .select("id,talent_id,sort_order,is_primary").single();
+      if (error) throw error;
+      photo = data;
+      const oldPaths = [
+        photoToReplace.original_storage_path,
+        photoToReplace.optimized_storage_path,
+        photoToReplace.thumbnail_storage_path,
+      ].filter(Boolean);
+      if (oldPaths.length) {
+        const { error: queueError } = await supabase.from("talent_asset_cleanup")
+          .upsert(oldPaths.map((storage_path) => ({ storage_bucket: TALENT_BUCKET, storage_path })),
+            { onConflict: "storage_path", ignoreDuplicates: true });
+        if (queueError) console.error("Failed to queue replaced talent photo assets:", queueError.message);
+        else await drainTalentAssetCleanup().catch(() => undefined);
+      }
+    } else {
+      const { data, error } = await supabase.from("talent_photos").insert({
+        talent_id: talentId,
+        sort_order: sortOrder,
+        is_primary: sortOrder === 1,
+        ...photoValues,
+      }).select("id,talent_id,sort_order,is_primary").single();
+      if (error) throw error;
+      photo = data;
+    }
 
-    return talentJson({ success: true, photo }, 201);
+    return talentJson({ success: true, photo }, photoToReplace ? 200 : 201);
   } catch (error) {
     console.error("Talent photo upload failed:", error);
     if (uploadedPaths.length) {
