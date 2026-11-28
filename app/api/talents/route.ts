@@ -17,12 +17,18 @@ const validText = (value: unknown, max: number) =>
 
 async function buildTalentList(admin: boolean) {
   const supabase = getTalentSupabase();
-  const fields = admin ? TALENT_FIELDS : PUBLIC_TALENT_FIELDS;
-  let query = supabase.from("talents").select(fields);
-  if (!admin) query = query.eq("is_active", true);
-  query = query.order(admin ? "created_at" : "name", { ascending: !admin });
+  // Keep each select literal so Supabase's generated TypeScript types can
+  // infer the row shape correctly (a conditional select string becomes ParserError).
+  const result = admin
+    ? await supabase.from("talents")
+        .select(TALENT_FIELDS)
+        .order("created_at", { ascending: false })
+    : await supabase.from("talents")
+        .select(PUBLIC_TALENT_FIELDS)
+        .eq("is_active", true)
+        .order("name", { ascending: true });
 
-  const { data: talents, error } = await query;
+  const { data: talents, error } = result;
   if (error) throw error;
 
   const ids = (talents || []).map((talent) => talent.id);
