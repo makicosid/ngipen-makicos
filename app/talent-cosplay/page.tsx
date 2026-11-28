@@ -167,6 +167,23 @@ export default function TalentCosplayPage() {
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
 
+  const openTalentDetail = async (talent: Talent) => {
+    try {
+      const response = await fetch("/api/talents?detail=" + encodeURIComponent(talent.id), {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result.talents) || !result.talents[0]) {
+        throw new Error(result.error || "Gagal memuat foto talent.");
+      }
+      setSelected(result.talents[0] as Talent);
+      setMonth(new Date());
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal memuat detail talent.");
+    }
+  };
+
   const refresh = async () => {
     await loadCatalog();
     if (isAdmin && adminOpen) await loadAdmin();
@@ -417,7 +434,7 @@ export default function TalentCosplayPage() {
                 return <article key={talent.id} className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-1 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
                   <button
                     type="button"
-                    onClick={() => { setSelected(talent); setMonth(new Date()); }}
+                    onClick={() => { void openTalentDetail(talent); }}
                     onContextMenu={(event) => event.preventDefault()}
                     className="block w-full text-left"
                   >
@@ -425,7 +442,7 @@ export default function TalentCosplayPage() {
                       className="relative aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800 select-none"
                       style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
                     >
-                      {cover?.preview_url ? <img src={cover.preview_url} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
+                      {(cover?.thumbnail_url || cover?.preview_url) ? <img src={(cover.thumbnail_url || cover.preview_url)!} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
                       <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-1 text-[9px] font-black tracking-wider text-white md:left-3 md:top-3 md:px-3 md:text-[10px]">{talent.talent_type}</span>
                       <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-1 text-[9px] font-bold text-white md:bottom-3 md:right-3 md:px-3 md:text-[10px]">{talent.photos.length} FOTO</span>
                     </div>
