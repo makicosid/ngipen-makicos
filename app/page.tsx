@@ -3951,6 +3951,7 @@ const shareEvent = async (event: Event) => {
   Cari Costume
 </button>
 )}
+<a href="/talent-cosplay" className="relative border-b-2 border-transparent pb-2 text-sm font-semibold transition-colors duration-[250ms] hover:border-amber-300 hover:text-amber-600">Talent Cosplay</a>
 <button
   onClick={openCalendarFromNavigation}
   aria-current={activeNavKey === "calendar" ? "page" : undefined}
@@ -4106,6 +4107,7 @@ const shareEvent = async (event: Event) => {
                   {currentRole === "user" && (
                   <button onClick={() => { setMobileOpen(false); setSelectedEvent(null); setShowCostumeDirectory(true); setShowCalendar(false); setActiveNav("costume"); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-current={activeNavKey === "costume" ? "page" : undefined} className={`rounded-xl px-3 py-3 text-left font-semibold transition-colors ${activeNavKey === "costume" ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" : "hover:bg-gray-100 dark:hover:bg-gray-900"}`}>Cari Costume</button>
                   )}
+                  <a href="/talent-cosplay" onClick={() => setMobileOpen(false)} className="rounded-xl px-3 py-3 text-left font-semibold transition-colors hover:bg-gray-100 dark:hover:bg-gray-900">Talent Cosplay</a>
                   <button onClick={() => { setMobileOpen(false); openCalendarFromNavigation(); }} aria-current={activeNavKey === "calendar" ? "page" : undefined} className={`rounded-xl px-3 py-3 text-left font-semibold transition-colors ${activeNavKey === "calendar" ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" : "hover:bg-gray-100 dark:hover:bg-gray-900"}`}>Kalender</button>
                   <a href="/ads-promote" onClick={() => setMobileOpen(false)} className="rounded-xl border border-red-100 bg-red-50/70 px-3 py-3 text-left font-black tracking-wide text-red-700 transition-colors hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 dark:hover:bg-red-950/50">ADS PROMOTE ↗</a>
                 </div>
