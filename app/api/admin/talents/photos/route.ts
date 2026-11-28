@@ -50,12 +50,12 @@ async function readBoundedBody(request: NextRequest) {
 }
 
 function watermarkSvg(width: number, height: number) {
-  const fontSize = Math.max(22, Math.round(Math.min(width, height) * 0.045));
-  return Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-    <defs><pattern id="wm" width="430" height="250" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">
-      <text x="0" y="125" fill="#ffffff" fill-opacity="0.30" stroke="#111111" stroke-opacity="0.20" stroke-width="1.5"
-        font-family="Arial,sans-serif" font-size="${fontSize}" font-weight="700" letter-spacing="2">NGIPEN • TALENT COSPLAY</text>
-    </pattern></defs><rect width="100%" height="100%" fill="url(#wm)"/>
+  const fontSize = Math.max(18, Math.round(Math.min(width, height) * 0.052));
+  return Buffer.from(`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle"
+      fill="#ffffff" fill-opacity="0.18" stroke="#111111" stroke-opacity="0.07" stroke-width="1"
+      paint-order="stroke" font-family="Arial,sans-serif" font-size="${fontSize}"
+      font-weight="700" letter-spacing="2">MAKICOS TALENT</text>
   </svg>`);
 }
 
