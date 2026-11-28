@@ -57,7 +57,10 @@ export default function TalentCosplayPage() {
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/talents", { cache: "no-store", headers: { "Cache-Control": "no-cache" } });
+      const response = await fetch(`/api/talents?_fresh=${Date.now()}`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache, no-store", "Pragma": "no-cache" },
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Gagal memuat talent.");
       setTalents(result.talents || []);
@@ -94,7 +97,21 @@ export default function TalentCosplayPage() {
       .then((response) => response.json())
       .then((result) => { if (active) setIsAdmin(result.authenticated === true); })
       .catch(() => { if (active) setIsAdmin(false); });
-    return () => { active = false; };
+
+    // Refresh public catalog when returning to the page so deleted/edited talents
+    // do not remain visible from a previously mounted client state.
+    const refreshCatalog = () => {
+      if (document.visibilityState === "visible") void loadCatalog();
+    };
+    window.addEventListener("focus", refreshCatalog);
+    window.addEventListener("pageshow", refreshCatalog);
+    document.addEventListener("visibilitychange", refreshCatalog);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshCatalog);
+      window.removeEventListener("pageshow", refreshCatalog);
+      document.removeEventListener("visibilitychange", refreshCatalog);
+    };
   }, [loadCatalog]);
 
   useEffect(() => {
