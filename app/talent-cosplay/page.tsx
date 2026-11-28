@@ -59,6 +59,9 @@ export default function TalentCosplayPage() {
   const [month, setMonth] = useState(() => new Date());
   const catalogRequestId = useRef(0);
   const hasLoadedCatalog = useRef(false);
+  // Prevent a successfully deleted profile from being reintroduced by a stale
+  // API response during the current page session.
+  const deletedTalentIds = useRef(new Set<string>());
 
   const loadCatalog = useCallback(async () => {
     const requestId = ++catalogRequestId.current;
@@ -78,7 +81,7 @@ export default function TalentCosplayPage() {
 
       // Ignore older requests that finish after a newer refresh.
       if (requestId !== catalogRequestId.current) return;
-      setTalents(result.talents);
+      setTalents(result.talents.filter((talent: Talent) => !deletedTalentIds.current.has(talent.id)));
       hasLoadedCatalog.current = true;
       setLoadError("");
     } catch (error) {
@@ -234,6 +237,11 @@ export default function TalentCosplayPage() {
     const result = await response.json();
     setNotice(response.ok ? "Talent berhasil dihapus." : result.error || "Gagal menghapus talent.");
     if (response.ok) {
+      // Remove the card immediately after the server confirms deletion.
+      // Keep a session-level tombstone so a stale API response cannot bring it back.
+      deletedTalentIds.current.add(id);
+      setTalents((current) => current.filter((talent) => talent.id !== id));
+      setAdminTalents((current) => current.filter((talent) => talent.id !== id));
       if (selected?.id === id) setSelected(null);
       await refresh();
     }
