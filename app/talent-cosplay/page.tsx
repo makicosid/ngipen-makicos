@@ -92,7 +92,7 @@ export default function TalentCosplayPage() {
   }, []);
 
   const loadAdmin = useCallback(async () => {
-    const response = await fetch("/api/admin/talents", { cache: "no-store", credentials: "include" });
+    const response = await fetch("/api/talents?admin=1", { cache: "no-store", credentials: "include" });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Gagal memuat panel admin.");
     setAdminTalents(result.talents || []);
@@ -169,7 +169,7 @@ export default function TalentCosplayPage() {
         role: form.role.join(", "),
         is_active: form.is_active,
       };
-      const response = await fetch("/api/admin/talents", {
+      const response = await fetch("/api/talents", {
         method: form.id ? "PATCH" : "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -227,7 +227,7 @@ export default function TalentCosplayPage() {
 
   const deleteTalent = async (id: string) => {
     if (!window.confirm("Hapus talent ini beserta foto dan catatan booking-nya?")) return;
-    const response = await fetch(`/api/admin/talents?id=${encodeURIComponent(id)}`, {
+    const response = await fetch(`/api/talents?id=${encodeURIComponent(id)}`, {
       method: "DELETE", credentials: "include",
     });
     const result = await response.json();
