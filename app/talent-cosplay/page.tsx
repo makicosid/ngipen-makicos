@@ -48,6 +48,7 @@ export default function TalentCosplayPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [bookingDate, setBookingDate] = useState("");
   const [month, setMonth] = useState(() => new Date());
 
@@ -71,6 +72,11 @@ export default function TalentCosplayPage() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Gagal memuat panel admin.");
     setAdminTalents(result.talents || []);
+  }, []);
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("ngipen_theme");
+    document.documentElement.classList.toggle("dark", savedTheme === "dark");
   }, []);
 
   useEffect(() => {
@@ -126,8 +132,19 @@ export default function TalentCosplayPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Gagal menyimpan talent.");
+
+      const savedTalentId = form.id || result.talent?.id;
+      if (photoFile && savedTalentId) {
+        try {
+          await uploadPhoto(savedTalentId, photoFile);
+        } catch (photoError) {
+          throw new Error("Data talent berhasil disimpan, tetapi foto gagal diunggah. " + (photoError instanceof Error ? photoError.message : "Silakan unggah ulang dari daftar talent."));
+        }
+      }
+
       setForm(emptyForm);
-      setNotice("Data talent berhasil disimpan.");
+      setPhotoFile(null);
+      setNotice("Data talent dan foto berhasil disimpan.");
       await refresh();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Gagal menyimpan talent.");
@@ -211,9 +228,12 @@ export default function TalentCosplayPage() {
     <main className="min-h-screen bg-[#f7f7f8] text-gray-900 dark:bg-[#111318] dark:text-white">
       <header className="border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
-          <a href="/" className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-red-600 text-lg font-black text-white">N</span>
-            <span><span className="block text-lg font-black tracking-wide">NGIPEN</span><span className="block text-[10px] font-semibold tracking-[.22em] text-gray-500">MAKICOS ECOSYSTEM</span></span>
+          <a href="/" className="flex items-center gap-2 text-left">
+            <img src="/ngipen-logo.png" alt="Logo NGIPEN" className="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14" />
+            <span className="min-w-0">
+              <span className="block text-xl font-black tracking-wide text-red-600 sm:text-2xl">NGIPEN</span>
+              <span className="hidden text-xs text-gray-500 dark:text-gray-400 sm:block">Satu hobby satu keseruan</span>
+            </span>
           </a>
           <a href="/" className="rounded-full border border-gray-200 px-4 py-2 text-xs font-bold hover:border-red-500 dark:border-gray-700">← Kembali ke NGIPEN</a>
         </div>
@@ -279,8 +299,14 @@ export default function TalentCosplayPage() {
             <input required maxLength={150} value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="Wilayah / kota" className="rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
             <input required maxLength={120} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Role / spesialisasi" className="rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
             <select value={form.talent_type} onChange={(e) => setForm({ ...form, talent_type: e.target.value as "COSPLAY" | "EVENT" })} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
+            <label className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm dark:border-gray-700">
+              <span className="font-bold">Foto talent (opsional, maksimal 8 MB)</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(e) => setPhotoFile(e.target.files?.[0] || null)} className="min-w-0 text-xs" />
+              {photoFile && <span className="truncate text-xs text-gray-500">{photoFile.name}</span>}
+              <span className="text-xs text-gray-500">Foto akan diunggah setelah profil berhasil disimpan. Maksimal 4 foto per talent.</span>
+            </label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Tampilkan di katalog publik</label>
-            <div className="flex flex-wrap gap-2 md:col-span-2"><button disabled={saving} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{saving ? "Menyimpan..." : form.id ? "Simpan Perubahan" : "Tambah Talent"}</button>{form.id && <button type="button" onClick={() => setForm(emptyForm)} className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-bold dark:border-gray-700">Batal Edit</button>}</div>
+            <div className="flex flex-wrap gap-2 md:col-span-2"><button disabled={saving} className="rounded-xl bg-red-600 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{saving ? "Menyimpan..." : form.id ? "Simpan Perubahan" : "Tambah Talent"}</button>{form.id && <button type="button" onClick={() => { setForm(emptyForm); setPhotoFile(null); }} className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-bold dark:border-gray-700">Batal Edit</button>}</div>
           </form>
           <div className="mt-8 space-y-4">
             {adminTalents.map((talent) => <div key={talent.id} className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
