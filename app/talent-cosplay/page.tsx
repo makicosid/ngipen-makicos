@@ -57,7 +57,7 @@ export default function TalentCosplayPage() {
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/talents", { cache: "no-store" });
+      const response = await fetch("/api/talents", { cache: "no-store", headers: { "Cache-Control": "no-cache" } });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Gagal memuat talent.");
       setTalents(result.talents || []);
@@ -233,6 +233,33 @@ export default function TalentCosplayPage() {
     if (response.ok) await refresh();
   };
 
+  const replacePhoto = async (talentId: string, photoId: string, file?: File) => {
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      setNotice("Gunakan JPG, PNG, atau WebP maksimal 8 MB.");
+      return;
+    }
+    setUploading(true);
+    setNotice("Mengganti foto dan memproses watermark...");
+    try {
+      const data = new FormData();
+      data.set("talent_id", talentId);
+      data.set("replace_photo_id", photoId);
+      data.set("file", file);
+      const response = await fetch("/api/admin/talents/photos", {
+        method: "POST", credentials: "include", body: data,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Gagal mengganti foto.");
+      setNotice("Foto berhasil diganti.");
+      await refresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal mengganti foto.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const setBooked = async (talentId: string, date: string, booked: boolean) => {
     const endpoint = booked
       ? "/api/admin/talents/bookings"
@@ -257,7 +284,7 @@ export default function TalentCosplayPage() {
   const firstWeekday = (monthStart.getDay() + 6) % 7;
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const monthDays = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, index) => index + 1)];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 
   return (
     <main className="min-h-screen bg-[#f7f7f8] text-gray-900 dark:bg-[#111318] dark:text-white">
@@ -377,7 +404,7 @@ export default function TalentCosplayPage() {
                 <div className="flex gap-2"><button onClick={() => setForm({ id: talent.id, name: talent.name, age: String(talent.age), region: talent.region, talent_type: talent.talent_type, role: talent.role.split(",").map((item) => item.trim()).filter((item) => TALENT_ROLES.includes(item as (typeof TALENT_ROLES)[number])), is_active: talent.is_active })} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold dark:border-gray-700">Edit</button><button onClick={() => void deleteTalent(talent.id)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600">Hapus</button></div>
               </div>
               <div className="mt-4 flex flex-wrap gap-3">
-                {(talent.photos || []).map((photo) => <div key={photo.id} className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">{photo.preview_url && <img src={photo.preview_url} alt={`Foto ${photo.sort_order} ${talent.name}`} className="h-full w-full object-cover" />}<span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">#{photo.sort_order}</span><button onClick={() => void deletePhoto(photo.id)} className="absolute right-1 top-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white">×</button></div>)}
+                {(talent.photos || []).map((photo) => <div key={photo.id} className="relative h-24 w-24 overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">{photo.preview_url && <img src={photo.preview_url} alt={`Foto ${photo.sort_order} ${talent.name}`} className="h-full w-full object-cover" />}<span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">#{photo.sort_order}</span><label className="absolute left-1 top-1 cursor-pointer rounded bg-white/95 px-1.5 py-1 text-[9px] font-bold text-gray-900 shadow">Ganti<input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={uploading} onChange={(e) => { const file = e.currentTarget.files?.[0]; void replacePhoto(talent.id, photo.id, file); e.currentTarget.value = ""; }} /></label><button onClick={() => void deletePhoto(photo.id)} className="absolute right-1 top-1 rounded-full bg-red-600 px-2 py-1 text-[10px] font-bold text-white">×</button></div>)}
                 {(talent.photos?.length || 0) < 4 && <label className="flex h-24 w-24 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:border-red-500"><span className="text-2xl">+</span>Tambah foto<input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={uploading} onChange={(e) => { const files = Array.from(e.target.files || []); const remaining = 4 - (talent.photos?.length || 0); if (files.length > remaining) setNotice("Maksimal " + remaining + " foto lagi untuk " + talent.name + "."); const valid = files.filter((file) => ["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 8 * 1024 * 1024).slice(0, remaining); if (valid.length !== Math.min(files.length, remaining)) setNotice("Sebagian file tidak valid. Gunakan JPG, PNG, atau WebP maksimal 8 MB per foto."); void uploadPhotos(talent.id, valid); e.currentTarget.value = ""; }} /></label>}
               </div>
               <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><input type="date" min={today} value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} className="rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm dark:border-gray-700" /><button disabled={!bookingDate} onClick={() => void setBooked(talent.id, bookingDate, true)} className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-gray-900">Tandai Booked</button></div>
@@ -395,8 +422,8 @@ export default function TalentCosplayPage() {
           <div className="mt-7 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
             <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">Kalender Ketersediaan</h3><p className="mt-1 text-xs text-gray-500">Tanggal merah menandakan talent sudah booked.</p></div><div className="flex gap-2"><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">‹</button><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">›</button></div></div>
             <p className="my-4 text-center font-bold">{month.toLocaleDateString("id-ID", { month: "long", year: "numeric" })}</p>
-            <div className="grid grid-cols-7 gap-1 text-center text-xs">{["Sen","Sel","Rab","Kam","Jum","Sab","Min"].map((day) => <span key={day} className="py-2 font-bold text-gray-500">{day}</span>)}{monthDays.map((day, index) => { const date = day ? `${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}` : ""; const booked = selectedBookings.some((item) => item.date === date); return <span key={index} className={`rounded-lg py-2 font-semibold ${!day ? "" : booked ? "bg-red-600 text-white" : "bg-gray-100 dark:bg-gray-800"}`}>{day || ""}</span>; })}</div>
-            <div className="mt-4 flex flex-wrap gap-3 text-xs"><span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-gray-200 dark:bg-gray-700" /> Tersedia</span><span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-red-600" /> Booked</span></div>
+            <div className="grid grid-cols-7 gap-1 text-center text-xs">{["Sen","Sel","Rab","Kam","Jum","Sab","Min"].map((day) => <span key={day} className="py-2 font-bold text-gray-500">{day}</span>)}{monthDays.map((day, index) => { const date = day ? `${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}` : ""; const booked = selectedBookings.some((item) => item.date === date); const past = Boolean(day && date < today); return <span key={index} className={`rounded-lg py-2 font-semibold ${!day ? "" : booked ? "bg-red-600 text-white" : past ? "bg-gray-200 text-gray-500 dark:bg-gray-700 dark:text-gray-400" : "bg-green-100 text-green-700 dark:bg-green-950/60 dark:text-green-300"}`}>{day || ""}</span>; })}</div>
+            <div className="mt-4 flex flex-wrap gap-3 text-xs"><span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-green-500" /> Available</span><span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-red-600" /> Booked</span><span className="flex items-center gap-2"><i className="h-3 w-3 rounded bg-gray-300 dark:bg-gray-600" /> Terlewat</span></div>
           </div>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-gray-500">Hubungi MAKICOS untuk informasi dan permintaan booking talent.</p><a href={`https://wa.me/6281381067774?text=${encodeURIComponent(`Halo MAKICOS, saya ingin menanyakan booking talent ${selected.name}.`)}`} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-green-600 px-5 py-3 text-sm font-black text-white">Hubungi untuk Booking ↗</a></div>
         </div>
