@@ -29,7 +29,10 @@ type FormState = {
   role: string;
   is_active: boolean;
 };
-const TALENT_ROLES_BY_TYPE = {\n  COSPLAY: ["COSPLAYER"],\n  EVENT: ["COSPLAY JUDGES", "MC", "PERFORMANCE", "DUBBING JUDGES"],\n} as const;
+const TALENT_ROLES_BY_TYPE = {
+  COSPLAY: ["COSPLAYER"],
+  EVENT: ["COSPLAY JUDGES", "MC", "PERFORMANCE", "DUBBING JUDGES"],
+} as const;
 const emptyForm: FormState = {
   id: "", name: "", age: "", region: "", talent_type: "COSPLAY", role: "COSPLAYER", is_active: true,
 };
