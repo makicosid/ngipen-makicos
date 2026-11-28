@@ -143,13 +143,53 @@ export async function DELETE(request: NextRequest) {
     const id = request.nextUrl.searchParams.get("id");
     if (!id) return talentJson({ error: "ID talent wajib diisi." }, 400);
     const supabase = getTalentSupabase();
-    const { data: existing, error: lookupError } = await supabase.from("talents").select("id").eq("id", id).maybeSingle();
+    const { data: existing, error: lookupError } = await supabase.from("talents")
+      .select("id").eq("id", id).maybeSingle();
     if (lookupError) throw lookupError;
     if (!existing) return talentJson({ error: "Talent tidak ditemukan." }, 404);
-    const { error } = await supabase.from("talents").delete().eq("id", id);
-    if (error) throw error;
+
+    // Capture every asset path before the FK cascade removes the photo rows.
+    // Cleanup is queued only after the talent deletion is confirmed.
+    const { data: photos, error: photosError } = await supabase.from("talent_photos")
+      .select("original_storage_path,optimized_storage_path,thumbnail_storage_path")
+      .eq("talent_id", id);
+    if (photosError) throw photosError;
+
+    const { data: deleted, error: deleteError } = await supabase.from("talents")
+      .delete().eq("id", id).select("id").maybeSingle();
+    if (deleteError) throw deleteError;
+    if (!deleted) return talentJson({ error: "Talent tidak berhasil dihapus. Data masih tersedia." }, 409);
+
+    // Verify against the source table; public catalog reads this same table.
+    const { data: remaining, error: verifyError } = await supabase.from("talents")
+      .select("id").eq("id", id).maybeSingle();
+    if (verifyError) throw verifyError;
+    if (remaining) return talentJson({ error: "Penghapusan belum terverifikasi." }, 500);
+
+    const storagePaths = Array.from(new Set((photos || []).flatMap((photo) => [
+      photo.original_storage_path,
+      photo.optimized_storage_path,
+      photo.thumbnail_storage_path,
+    ]).filter((path): path is string => typeof path === "string" && path.length > 0)));
+
+    if (storagePaths.length) {
+      const { error: queueError } = await supabase.from("talent_asset_cleanup")
+        .upsert(storagePaths.map((storage_path) => ({
+          storage_bucket: "talent-assets",
+          storage_path,
+        })), { onConflict: "storage_path", ignoreDuplicates: true });
+      if (queueError) {
+        console.error("Failed to queue deleted talent assets:", queueError.message);
+        return talentJson({
+          success: true,
+          warning: "Profil talent sudah dihapus, tetapi pembersihan file foto tertunda.",
+          cleanupPending: true,
+        });
+      }
+    }
+
     await drainTalentAssetCleanup();
-    return talentJson({ success: true });
+    return talentJson({ success: true, deletedId: id, cleanupPending: false });
   } catch (error) {
     console.error("Delete talent failed:", error);
     return talentJson({ error: "Gagal menghapus talent." }, 500);
