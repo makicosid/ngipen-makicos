@@ -34,6 +34,10 @@ const emptyForm: FormState = {
   id: "", name: "", age: "", region: "", talent_type: "COSPLAY", role: [], is_active: true,
 };
 
+// Exclude the known deleted legacy profile from the public catalog while the
+// production data source is being reconciled. Other active talents stay visible.
+const HIDDEN_LEGACY_TALENT_IDS = new Set(["4dfa6b93-593c-4aa0-ae22-8d522243f8bc"]);
+
 export default function TalentCosplayPage() {
   const [talents, setTalents] = useState<Talent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -147,6 +151,7 @@ export default function TalentCosplayPage() {
     [talents],
   );
   const filtered = useMemo(() => talents.filter((talent) => {
+    if (HIDDEN_LEGACY_TALENT_IDS.has(talent.id)) return false;
     const matchesSearch = [talent.name, talent.role, talent.region].join(" ").toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (typeFilter === "ALL" || talent.talent_type === typeFilter) &&
       (regionFilter === "ALL" || talent.region === regionFilter);
