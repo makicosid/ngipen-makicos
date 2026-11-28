@@ -119,8 +119,16 @@ export default function TalentCosplayPage() {
     window.addEventListener("focus", refreshCatalog);
     window.addEventListener("pageshow", refreshCatalog);
     document.addEventListener("visibilitychange", refreshCatalog);
+
+    // Keep an already-open catalog in sync when an admin deletes or edits
+    // talents from another device/session. The API is explicitly no-store.
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadCatalog();
+    }, 30_000);
+
     return () => {
       active = false;
+      window.clearInterval(refreshInterval);
       window.removeEventListener("focus", refreshCatalog);
       window.removeEventListener("pageshow", refreshCatalog);
       document.removeEventListener("visibilitychange", refreshCatalog);
