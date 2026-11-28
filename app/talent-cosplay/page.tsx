@@ -149,7 +149,6 @@ export default function TalentCosplayPage() {
     [talents],
   );
   const filtered = useMemo(() => talents.filter((talent) => {
-    if (HIDDEN_LEGACY_TALENT_IDS.has(talent.id)) return false;
     const matchesSearch = [talent.name, talent.role, talent.region].join(" ").toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (typeFilter === "ALL" || talent.talent_type === typeFilter) &&
       (regionFilter === "ALL" || talent.region === regionFilter);
