@@ -58,10 +58,11 @@ export default function TalentCosplayPage() {
   const [bookingDate, setBookingDate] = useState("");
   const [month, setMonth] = useState(() => new Date());
   const catalogRequestId = useRef(0);
+  const hasLoadedCatalog = useRef(false);
 
   const loadCatalog = useCallback(async () => {
     const requestId = ++catalogRequestId.current;
-    setLoading(true);
+    if (!hasLoadedCatalog.current) setLoading(true);
     setLoadError("");
     try {
       const response = await fetch(`/api/talents?_fresh=${Date.now()}`, {
@@ -78,11 +79,12 @@ export default function TalentCosplayPage() {
       // Ignore older requests that finish after a newer refresh.
       if (requestId !== catalogRequestId.current) return;
       setTalents(result.talents);
+      hasLoadedCatalog.current = true;
       setLoadError("");
     } catch (error) {
       if (requestId !== catalogRequestId.current) return;
-      // Never leave previously loaded cards on screen when the source API fails.
-      setTalents([]);
+      // Keep the last successful catalog visible if a background refresh fails.
+      // This avoids blanking the public catalog during temporary API/network errors.
       setLoadError(error instanceof Error ? error.message : "Gagal memuat talent.");
     } finally {
       if (requestId === catalogRequestId.current) setLoading(false);
@@ -115,8 +117,8 @@ export default function TalentCosplayPage() {
       .then((result) => { if (active) setIsAdmin(result.authenticated === true); })
       .catch(() => { if (active) setIsAdmin(false); });
 
-    // Refresh public catalog when returning to the page so deleted/edited talents
-    // do not remain visible from a previously mounted client state.
+    // Refresh when the user returns to the page, without polling every 30 seconds.
+    // Admin mutations still refresh immediately through the existing refresh() flow.
     const refreshCatalog = () => {
       if (document.visibilityState === "visible") void loadCatalog();
     };
@@ -124,15 +126,8 @@ export default function TalentCosplayPage() {
     window.addEventListener("pageshow", refreshCatalog);
     document.addEventListener("visibilitychange", refreshCatalog);
 
-    // Keep an already-open catalog in sync when an admin deletes or edits
-    // talents from another device/session. The API is explicitly no-store.
-    const refreshInterval = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadCatalog();
-    }, 30_000);
-
     return () => {
       active = false;
-      window.clearInterval(refreshInterval);
       window.removeEventListener("focus", refreshCatalog);
       window.removeEventListener("pageshow", refreshCatalog);
       document.removeEventListener("visibilitychange", refreshCatalog);
