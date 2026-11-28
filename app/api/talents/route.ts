@@ -8,8 +8,9 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = getTalentSupabase();
     const talentId = request.nextUrl.searchParams.get("id");
-    let query = supabase.from("public_talents")
+    let query = supabase.from("talents")
       .select("id,name,region,talent_type,role,created_at,updated_at")
+      .eq("is_active", true)
       .order("name", { ascending: true });
     if (talentId) query = query.eq("id", talentId);
     const { data: talents, error } = await query;
