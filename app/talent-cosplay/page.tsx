@@ -376,8 +376,12 @@ export default function TalentCosplayPage() {
               const cover = talent.photos.find((photo) => photo.is_primary) || talent.photos[0];
               return <article key={talent.id} className="group overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl dark:border-gray-800 dark:bg-gray-900">
                 <button onClick={() => { setSelected(talent); setMonth(new Date()); }} className="block w-full text-left">
-                  <div className="relative aspect-[4/3] overflow-hidden bg-gray-100 dark:bg-gray-800">
-                    {cover?.preview_url ? <img src={cover.preview_url} alt={talent.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
+                  <div
+                    className="relative aspect-[4/3] overflow-hidden bg-gray-100 dark:bg-gray-800 select-none"
+                    onContextMenu={(event) => event.preventDefault()}
+                    style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
+                  >
+                    {cover?.preview_url ? <img src={cover.preview_url} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-500 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
                     <span className="absolute left-3 top-3 rounded-full bg-red-600 px-3 py-1 text-[10px] font-black tracking-wider text-white">{talent.talent_type}</span>
                     <span className="absolute bottom-3 right-3 rounded-full bg-black/60 px-3 py-1 text-[10px] font-bold text-white">{talent.photos.length} FOTO</span>
                   </div>
@@ -460,7 +464,7 @@ export default function TalentCosplayPage() {
       {selected && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-5" onClick={() => setSelected(null)}>
         <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-gray-950 sm:rounded-3xl sm:p-7" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-red-600">TALENT PROFILE</p><h2 className="mt-2 text-2xl font-black">{selected.name}</h2><p className="mt-1 text-sm text-gray-500">{selected.role} · {selected.region}</p></div><button onClick={() => setSelected(null)} className="rounded-full border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">✕</button></div>
-          <div className="mt-6 grid gap-3 grid-cols-2 sm:grid-cols-4">{selected.photos.map((photo) => <div key={photo.id} className="aspect-[4/5] overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800">{photo.preview_url && <img src={photo.preview_url} alt={selected.name} className="h-full w-full object-cover" />}</div>)}</div>
+          <div className="mt-6 grid gap-3 grid-cols-2 sm:grid-cols-4">{selected.photos.map((photo) => <div key={photo.id} onContextMenu={(event) => event.preventDefault()} style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }} className="aspect-[4/5] overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800 select-none">{photo.preview_url && <img src={photo.preview_url} alt={selected.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover" />}</div>)}</div>
           <div className="mt-7 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
             <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">Kalender Ketersediaan</h3><p className="mt-1 text-xs text-gray-500">Tanggal merah menandakan talent sudah booked.</p></div><div className="flex gap-2"><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">‹</button><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">›</button></div></div>
             <p className="my-4 text-center font-bold">{month.toLocaleDateString("id-ID", { month: "long", year: "numeric" })}</p>
