@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createHash } from "crypto";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 function json(data: object, status = 200) {
   const response = NextResponse.json(data, { status });
