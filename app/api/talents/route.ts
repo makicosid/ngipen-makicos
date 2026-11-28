@@ -15,18 +15,21 @@ const PUBLIC_TALENT_FIELDS = "id,name,region,talent_type,role,created_at,updated
 const validText = (value: unknown, max: number) =>
   typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 
-async function buildTalentList(admin: boolean) {
+async function buildTalentList(admin: boolean, detailTalentId?: string) {
   const supabase = getTalentSupabase();
   // Keep each select literal so Supabase's generated TypeScript types can
   // infer the row shape correctly (a conditional select string becomes ParserError).
-  const result = admin
-    ? await supabase.from("talents")
-        .select(TALENT_FIELDS)
-        .order("created_at", { ascending: false })
-    : await supabase.from("talents")
-        .select(PUBLIC_TALENT_FIELDS)
-        .eq("is_active", true)
-        .order("name", { ascending: true });
+  let result = admin
+    ? supabase.from("talents").select(TALENT_FIELDS)
+    : supabase.from("talents").select(PUBLIC_TALENT_FIELDS).eq("is_active", true);
+
+  if (detailTalentId) {
+    result = result.eq("id", detailTalentId);
+  } else {
+    result = admin
+      ? result.order("created_at", { ascending: false })
+      : result.order("name", { ascending: true });
+  }
 
   const { data: talents, error } = result;
   if (error) throw error;
@@ -61,7 +64,12 @@ async function buildTalentList(admin: boolean) {
     talent_id: photo.talent_id,
     sort_order: photo.sort_order,
     is_primary: photo.is_primary,
-    preview_url: await signTalentPath(photo.optimized_storage_path, 600),
+    // Public catalog requests only need thumbnails. Full previews are signed
+    // on demand when a visitor opens one talent profile. Admin retains previews
+    // for its existing photo-management workflow.
+    preview_url: admin || detailTalentId
+      ? await signTalentPath(photo.optimized_storage_path, 600)
+      : null,
     thumbnail_url: await signTalentPath(photo.thumbnail_storage_path, 600),
   })));
 
@@ -81,7 +89,15 @@ export async function GET(request: NextRequest) {
       return talentJson({ error: "Sesi admin tidak valid." }, 401);
     }
 
-    const talents = await buildTalentList(adminMode);
+    const detailTalentId = request.nextUrl.searchParams.get("detail") || undefined;
+    if (detailTalentId && !/^[0-9a-f-]{36}$/i.test(detailTalentId)) {
+      return talentJson({ error: "ID talent tidak valid." }, 400);
+    }
+
+    const talents = await buildTalentList(adminMode, detailTalentId);
+    if (detailTalentId && !talents.length) {
+      return talentJson({ error: "Talent tidak ditemukan." }, 404);
+    }
     return talentJson({ success: true, talents });
   } catch (error) {
     console.error("Talent list failed:", error);
