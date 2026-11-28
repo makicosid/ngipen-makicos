@@ -231,7 +231,7 @@ export default function TalentCosplayPage() {
       method: "DELETE", credentials: "include",
     });
     const result = await response.json();
-    setNotice(response.ok ? "Talent berhasil dihapus." : result.error || "Gagal menghapus talent.");
+    setNotice(response.ok ? (result.warning || "Talent berhasil dihapus.") : result.error || "Gagal menghapus talent.");
     if (response.ok) {
       // Remove the card immediately after the server confirms deletion.
       // Keep a session-level tombstone so a stale API response cannot bring it back.
