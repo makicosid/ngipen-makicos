@@ -167,7 +167,8 @@ export default function TalentCosplayPage() {
     setNotice("");
     let uploaded = 0;
     try {
-      for (const [index, file] of files.entries()) {
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
         const data = new FormData();
         data.set("talent_id", talentId);
         data.set("file", file);
