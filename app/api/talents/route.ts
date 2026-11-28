@@ -15,6 +15,23 @@ const PUBLIC_TALENT_FIELDS = "id,name,region,talent_type,role,created_at,updated
 const validText = (value: unknown, max: number) =>
   typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 
+const TALENT_ROLES_BY_TYPE = {
+  COSPLAY: ["COSPLAYER"],
+  EVENT: ["COSPLAY JUDGES", "MC", "PERFORMANCE", "DUBBING JUDGES"],
+} as const;
+
+function isValidTalentRole(type: unknown, role: unknown): boolean {
+  if (type !== "COSPLAY" && type !== "EVENT") return false;
+  if (typeof role !== "string") return false;
+  return (TALENT_ROLES_BY_TYPE[type] as readonly string[]).includes(role.trim());
+}
+
+function talentRoleValidationMessage(type: "COSPLAY" | "EVENT"): string {
+  return type === "COSPLAY"
+    ? "Role untuk tipe COSPLAY harus COSPLAYER."
+    : "Role EVENT yang diizinkan: COSPLAY JUDGES, MC, PERFORMANCE, atau DUBBING JUDGES.";
+}
+
 async function buildTalentList(admin: boolean, detailTalentId?: string) {
   const supabase = getTalentSupabase();
   // Keep each select literal so Supabase's generated TypeScript types can
@@ -131,6 +148,12 @@ export async function POST(request: NextRequest) {
       return talentJson({ error: "Data talent tidak valid. Periksa nama, usia, wilayah, tipe, dan role." }, 400);
     }
 
+    if (!isValidTalentRole(body.talent_type, body.role)) {
+      return talentJson({
+        error: talentRoleValidationMessage(body.talent_type),
+      }, 400);
+    }
+
     const supabase = getTalentSupabase();
     const { data, error } = await supabase.from("talents").insert({
       name: body.name.trim(),
@@ -191,6 +214,27 @@ export async function PATCH(request: NextRequest) {
     }
     if (!Object.keys(updates).length) {
       return talentJson({ error: "Tidak ada perubahan yang dikirim." }, 400);
+    }
+
+    // Validate the effective type/role pair before sending an UPDATE to Postgres.
+    // This also protects partial edits that change only the type or only the role.
+    if (updates.talent_type !== undefined || updates.role !== undefined) {
+      const supabase = getTalentSupabase();
+      const { data: current, error: currentError } = await supabase.from("talents")
+        .select("talent_type,role").eq("id", body.id).maybeSingle();
+      if (currentError) throw currentError;
+      if (!current) return talentJson({ error: "Talent tidak ditemukan." }, 404);
+
+      const effectiveType = updates.talent_type ?? current.talent_type;
+      const effectiveRole = updates.role ?? current.role;
+      if (!isValidTalentRole(effectiveType, effectiveRole)) {
+        const validType = effectiveType === "COSPLAY" || effectiveType === "EVENT"
+          ? effectiveType
+          : "EVENT";
+        return talentJson({
+          error: talentRoleValidationMessage(validType),
+        }, 400);
+      }
     }
 
     const supabase = getTalentSupabase();
