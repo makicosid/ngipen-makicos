@@ -15,23 +15,50 @@ const PUBLIC_TALENT_FIELDS = "id,name,region,talent_type,role,created_at,updated
 const validText = (value: unknown, max: number) =>
   typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 
-async function buildTalentList(admin: boolean) {
+const TALENT_ROLES_BY_TYPE = {
+  COSPLAY: ["COSPLAYER"],
+  EVENT: ["COSPLAY JUDGES", "MC", "PERFORMANCE", "DUBBING JUDGES"],
+} as const;
+
+function isValidTalentRole(type: unknown, role: unknown): boolean {
+  if (type !== "COSPLAY" && type !== "EVENT") return false;
+  if (typeof role !== "string") return false;
+  return (TALENT_ROLES_BY_TYPE[type] as readonly string[]).includes(role.trim());
+}
+
+function talentRoleValidationMessage(type: "COSPLAY" | "EVENT"): string {
+  return type === "COSPLAY"
+    ? "Role untuk tipe COSPLAY harus COSPLAYER."
+    : "Role EVENT yang diizinkan: COSPLAY JUDGES, MC, PERFORMANCE, atau DUBBING JUDGES.";
+}
+
+async function buildTalentList(admin: boolean, detailTalentId?: string) {
   const supabase = getTalentSupabase();
   // Keep each select literal so Supabase's generated TypeScript types can
   // infer the row shape correctly (a conditional select string becomes ParserError).
-  const result = admin
-    ? await supabase.from("talents")
-        .select(TALENT_FIELDS)
-        .order("created_at", { ascending: false })
-    : await supabase.from("talents")
-        .select(PUBLIC_TALENT_FIELDS)
-        .eq("is_active", true)
-        .order("name", { ascending: true });
+  // Execute each query independently so Supabase infers the selected row
+  // type for both admin and public projections without a union builder type.
+  let talents: Array<{ id: string }> = [];
 
-  const { data: talents, error } = result;
-  if (error) throw error;
+  if (admin) {
+    let query = supabase.from("talents").select(TALENT_FIELDS);
+    if (detailTalentId) query = query.eq("id", detailTalentId);
+    else query = query.order("created_at", { ascending: false });
 
-  const ids = (talents || []).map((talent) => talent.id);
+    const { data, error } = await query;
+    if (error) throw error;
+    talents = data || [];
+  } else {
+    let query = supabase.from("talents").select(PUBLIC_TALENT_FIELDS).eq("is_active", true);
+    if (detailTalentId) query = query.eq("id", detailTalentId);
+    else query = query.order("name", { ascending: true });
+
+    const { data, error } = await query;
+    if (error) throw error;
+    talents = data || [];
+  }
+
+  const ids = talents.map((talent) => talent.id);
   if (!ids.length) return [];
 
   const photoQuery = supabase.from("talent_photos")
@@ -61,7 +88,12 @@ async function buildTalentList(admin: boolean) {
     talent_id: photo.talent_id,
     sort_order: photo.sort_order,
     is_primary: photo.is_primary,
-    preview_url: await signTalentPath(photo.optimized_storage_path, 600),
+    // Public catalog requests only need thumbnails. Full previews are signed
+    // on demand when a visitor opens one talent profile. Admin retains previews
+    // for its existing photo-management workflow.
+    preview_url: admin || detailTalentId
+      ? await signTalentPath(photo.optimized_storage_path, 600)
+      : null,
     thumbnail_url: await signTalentPath(photo.thumbnail_storage_path, 600),
   })));
 
@@ -81,7 +113,15 @@ export async function GET(request: NextRequest) {
       return talentJson({ error: "Sesi admin tidak valid." }, 401);
     }
 
-    const talents = await buildTalentList(adminMode);
+    const detailTalentId = request.nextUrl.searchParams.get("detail") || undefined;
+    if (detailTalentId && !/^[0-9a-f-]{36}$/i.test(detailTalentId)) {
+      return talentJson({ error: "ID talent tidak valid." }, 400);
+    }
+
+    const talents = await buildTalentList(adminMode, detailTalentId);
+    if (detailTalentId && !talents.length) {
+      return talentJson({ error: "Talent tidak ditemukan." }, 404);
+    }
     return talentJson({ success: true, talents });
   } catch (error) {
     console.error("Talent list failed:", error);
@@ -106,6 +146,12 @@ export async function POST(request: NextRequest) {
         !validText(body.role, 120) ||
         !Number.isInteger(body.age) || body.age < 1 || body.age > 120) {
       return talentJson({ error: "Data talent tidak valid. Periksa nama, usia, wilayah, tipe, dan role." }, 400);
+    }
+
+    if (!isValidTalentRole(body.talent_type, body.role)) {
+      return talentJson({
+        error: talentRoleValidationMessage(body.talent_type),
+      }, 400);
     }
 
     const supabase = getTalentSupabase();
@@ -168,6 +214,27 @@ export async function PATCH(request: NextRequest) {
     }
     if (!Object.keys(updates).length) {
       return talentJson({ error: "Tidak ada perubahan yang dikirim." }, 400);
+    }
+
+    // Validate the effective type/role pair before sending an UPDATE to Postgres.
+    // This also protects partial edits that change only the type or only the role.
+    if (updates.talent_type !== undefined || updates.role !== undefined) {
+      const supabase = getTalentSupabase();
+      const { data: current, error: currentError } = await supabase.from("talents")
+        .select("talent_type,role").eq("id", body.id).maybeSingle();
+      if (currentError) throw currentError;
+      if (!current) return talentJson({ error: "Talent tidak ditemukan." }, 404);
+
+      const effectiveType = updates.talent_type ?? current.talent_type;
+      const effectiveRole = updates.role ?? current.role;
+      if (!isValidTalentRole(effectiveType, effectiveRole)) {
+        const validType = effectiveType === "COSPLAY" || effectiveType === "EVENT"
+          ? effectiveType
+          : "EVENT";
+        return talentJson({
+          error: talentRoleValidationMessage(validType),
+        }, 400);
+      }
     }
 
     const supabase = getTalentSupabase();

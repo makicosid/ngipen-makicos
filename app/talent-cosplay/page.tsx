@@ -26,12 +26,15 @@ type FormState = {
   age: string;
   region: string;
   talent_type: "COSPLAY" | "EVENT";
-  role: string[];
+  role: string;
   is_active: boolean;
 };
-const TALENT_ROLES = ["COSPLAYER", "MC", "JUDGES COSPLAY", "JUDGES DUBBING", "PERFORMANCE", "IDOL GRUP"] as const;
+const TALENT_ROLES_BY_TYPE = {
+  COSPLAY: ["COSPLAYER"],
+  EVENT: ["COSPLAY JUDGES", "MC", "PERFORMANCE", "DUBBING JUDGES"],
+} as const;
 const emptyForm: FormState = {
-  id: "", name: "", age: "", region: "", talent_type: "COSPLAY", role: [], is_active: true,
+  id: "", name: "", age: "", region: "", talent_type: "COSPLAY", role: "COSPLAYER", is_active: true,
 };
 
 
@@ -167,6 +170,23 @@ export default function TalentCosplayPage() {
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
 
+  const openTalentDetail = async (talent: Talent) => {
+    try {
+      const response = await fetch("/api/talents?detail=" + encodeURIComponent(talent.id), {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result.talents) || !result.talents[0]) {
+        throw new Error(result.error || "Gagal memuat foto talent.");
+      }
+      setSelected(result.talents[0] as Talent);
+      setMonth(new Date());
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal memuat detail talent.");
+    }
+  };
+
   const refresh = async () => {
     await loadCatalog();
     if (isAdmin && adminOpen) await loadAdmin();
@@ -182,7 +202,7 @@ export default function TalentCosplayPage() {
         age: Number(form.age),
         region: form.region,
         talent_type: form.talent_type,
-        role: form.role.join(", "),
+        role: form.role,
         is_active: form.is_active,
       };
       const response = await fetch("/api/talents", {
@@ -417,7 +437,7 @@ export default function TalentCosplayPage() {
                 return <article key={talent.id} className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-1 hover:shadow-lg dark:border-gray-800 dark:bg-gray-900">
                   <button
                     type="button"
-                    onClick={() => { setSelected(talent); setMonth(new Date()); }}
+                    onClick={() => { void openTalentDetail(talent); }}
                     onContextMenu={(event) => event.preventDefault()}
                     className="block w-full text-left"
                   >
@@ -425,7 +445,7 @@ export default function TalentCosplayPage() {
                       className="relative aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800 select-none"
                       style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
                     >
-                      {cover?.preview_url ? <img src={cover.preview_url} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
+                      {(cover?.thumbnail_url || cover?.preview_url) ? <img src={(cover.thumbnail_url || cover.preview_url)!} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
                       <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-1 text-[9px] font-black tracking-wider text-white md:left-3 md:top-3 md:px-3 md:text-[10px]">{talent.talent_type}</span>
                       <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-1 text-[9px] font-bold text-white md:bottom-3 md:right-3 md:px-3 md:text-[10px]">{talent.photos.length} FOTO</span>
                     </div>
@@ -466,27 +486,20 @@ export default function TalentCosplayPage() {
             <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama talent" className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
             <input required type="number" min="1" max="120" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} placeholder="Usia" className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
             <input required maxLength={150} value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="Wilayah / kota" className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700" />
-            <fieldset className="min-w-0 self-start rounded-xl border border-gray-200 px-4 py-3 dark:border-gray-700">
-              <legend className="px-1 text-sm font-semibold text-gray-700 dark:text-gray-200">Role / spesialisasi (pilih satu atau lebih)</legend>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {TALENT_ROLES.map((role) => (
-                  <label key={role} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={form.role.includes(role)}
-                      onChange={(e) => setForm({
-                        ...form,
-                        role: e.target.checked
-                          ? [...form.role, role]
-                          : form.role.filter((item) => item !== role),
-                      })}
-                    />
-                    <span>{role}</span>
-                  </label>
+            <label className="flex min-w-0 flex-col gap-2 text-sm font-semibold">
+              Role / spesialisasi
+              <select
+                required
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+                className="h-12 w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-normal dark:border-gray-700 dark:bg-gray-900"
+              >
+                {TALENT_ROLES_BY_TYPE[form.talent_type].map((role) => (
+                  <option key={role} value={role}>{role}</option>
                 ))}
-              </div>
-            </fieldset>
-            <select value={form.talent_type} onChange={(e) => setForm({ ...form, talent_type: e.target.value as "COSPLAY" | "EVENT" })} className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
+              </select>
+            </label>
+            <select value={form.talent_type} onChange={(e) => { const nextType = e.target.value as "COSPLAY" | "EVENT"; setForm({ ...form, talent_type: nextType, role: TALENT_ROLES_BY_TYPE[nextType][0] }); }} className="h-12 w-full min-w-0 self-start rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
             <label className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm dark:border-gray-700">
               <span className="font-bold">Foto talent (pilih hingga 4 foto, maksimal 8 MB per foto)</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} onChange={(e) => {
@@ -549,7 +562,7 @@ export default function TalentCosplayPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div><p className="font-black">{talent.name} <span className="text-xs font-normal text-gray-500">· {talent.age} tahun · {talent.region}</span></p><p className="mt-1 text-xs text-red-600">{talent.talent_type} · {talent.role} · {talent.is_active ? "Aktif" : "Disembunyikan"}</p></div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setForm({ id: talent.id, name: talent.name, age: String(talent.age), region: talent.region, talent_type: talent.talent_type, role: talent.role.split(",").map((item) => item.trim()).filter((item) => TALENT_ROLES.includes(item as (typeof TALENT_ROLES)[number])), is_active: talent.is_active })} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold dark:border-gray-700">Edit</button>
+                  <button type="button" onClick={() => setForm({ id: talent.id, name: talent.name, age: String(talent.age), region: talent.region, talent_type: talent.talent_type, role: talent.role, is_active: talent.is_active })} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold dark:border-gray-700">Edit</button>
                   <button type="button" onClick={() => void toggleTalentActive(talent)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${talent.is_active ? "border-amber-200 text-amber-700" : "border-green-200 text-green-700"}`}>{talent.is_active ? "OFF · Sembunyikan" : "ON · Tampilkan"}</button>
                   <button type="button" onClick={() => void deleteTalent(talent.id)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600">Hapus</button>
                 </div>
