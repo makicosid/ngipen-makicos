@@ -4169,12 +4169,13 @@ const shareEvent = async (event: Event) => {
         {!isFooterVisible && (
           <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[65] flex flex-col items-end gap-3 md:hidden">
             {isFabExpanded && (
-              <nav aria-label="Menu cepat" className="flex max-h-[70vh] flex-col items-end gap-2 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-3 shadow-[0_12px_40px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:border-gray-700 dark:bg-gray-900/95">
+              <nav aria-label="Menu cepat" className="flex max-h-[58vh] min-w-[220px] flex-col items-stretch gap-0 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-[0_12px_40px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:border-gray-700 dark:bg-gray-900/95">
                 {([
                   { id: "profile", label: currentRole === "admin" ? "Panel Admin" : currentRole === "guest" ? "Login / Profil" : "Profil", icon: "user" },
                   ...(currentRole === "user" ? [{ id: "saved", label: "Kalender Saya", icon: "calendar" }] : []),
                   ...(currentRole === "user" ? [{ id: "upload", label: "Upload Event", icon: "upload" }] : []),
                   { id: "costume", label: "Cari Costume", icon: "costume" },
+                  { id: "talent", label: "Talent Cosplay", icon: "star" },
                   { id: "ads-promote", label: "ADS PROMOTE", icon: "ads" },
                   { id: "explore", label: "Jelajahi Event", icon: "search" },
                   { id: "home", label: "Beranda", icon: "home" },
@@ -4197,6 +4198,10 @@ const shareEvent = async (event: Event) => {
                     if (item.id === "upload") {
                       setPosterFile(null); setPosterPreview(""); setPosterError(""); pauseAdsForEventPosterUpload(); setEventFormOpen(true); return;
                     }
+                    if (item.id === "talent") {
+                      window.location.href = "/talent-cosplay";
+                      return;
+                    }
                     if (item.id === "home") {
                       setSelectedEvent(null); setShowCalendar(false); setShowCostumeDirectory(false); setActiveNav("home");
                       window.scrollTo({ top: 0, behavior: "smooth" }); return;
@@ -4212,7 +4217,7 @@ const shareEvent = async (event: Event) => {
                     if (currentRole === "guest") setShowLoginUser(true);
                     else if (currentRole === "admin") setShowAdmin(true);
                     else setShowUserProfile(true);
-                  }} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:bg-red-50 hover:text-red-700 dark:text-gray-100 dark:hover:bg-red-950/40">
+                  }} className="flex w-full items-center gap-2 border-b border-gray-100 px-3 py-2.5 text-left text-sm last:border-b-0 dark:border-gray-700 rounded-lg hover:bg-red-50/70 dark:hover:bg-gray-800"4 py-3 text-left text-sm font-semibold text-gray-700 transition hover:bg-red-50 hover:text-red-700 dark:text-gray-100 dark:hover:bg-red-950/40">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-lg text-red-700 dark:bg-red-950/50 dark:text-red-300">
                       {item.icon === "home" ? "⌂" : item.icon === "search" ? "⌕" : item.icon === "costume" ? "衣" : item.icon === "ads" ? "↗" : item.icon === "upload" ? "＋" : item.icon === "calendar" ? "▦" : "♙"}
                     </span>
