@@ -2860,7 +2860,6 @@ if (!allowedImageTypes.includes(docFile.type)) {
       const refreshedResult = await refreshed.json();
       if (!refreshed.ok || !Array.isArray(refreshedResult.users)) throw new Error("Title berubah, tetapi daftar pengguna gagal diperbarui. Muat ulang panel admin.");
       setAdminUsers(refreshedResult.users);
-      void loadAdminUserSummary();
       const updated = refreshedResult.users.find((user: RegUser) => String(user.id) === String(target.id));
       if (updated) setSelectedAdminUser(updated);
       setToast(hasTitle ? "Top Supporter berhasil dicabut." : "Top Supporter berhasil diberikan.");
@@ -2882,7 +2881,6 @@ if (!allowedImageTypes.includes(docFile.type)) {
       setAdminUsers((prev) => prev.map((user) => String(user.id) === String(target.id) ? { ...user, ...updated } : user));
       setRegisteredUsers((prev) => prev.map((user) => String(user.id) === String(target.id) ? { ...user, ...updated } : user));
       setSelectedAdminUser((prev) => prev && String(prev.id) === String(target.id) ? { ...prev, ...updated } : prev);
-      void loadAdminUserSummary();
       setToast(result.is_makicos_member ? "Membership MAKICOS berhasil diberikan. Frame kartu profil member aktif." : "Membership dicabut. Frame kartu profil member dinonaktifkan; pilihan frame foto profil tetap.");
     } catch (error) { setToast(error instanceof Error ? error.message : "Gagal memperbarui membership."); }
     finally { setMembershipSaving(false); }
