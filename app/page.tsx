@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { supabase } from "../lib/supabase";
 import AdminCleanupPanel from "./admin-cleanup-panel";
 import EventAttendance from "./event-attendance";
@@ -1623,54 +1623,41 @@ const handleRentalImage = (file: File | null) => {
     return () => controller.abort();
   }, [currentRole, selectedAdminUser?.id]);
 
-  // Statistik pengguna khusus Admin — data dihitung oleh API server.
-  useEffect(() => {
-    if (currentRole !== "admin") {
-      return;
-    }
+  // Muat ulang data pengguna setiap kali Admin membuka tab Pengguna.
+  const loadAdminUsers = useCallback(async () => {
+    setAdminUsersLoading(true);
+    setAdminUsersLoadError("");
 
-    let active = true;
+    try {
+      const response = await fetch("/api/admin-users", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const result = await response.json();
 
-    const loadAdminUsers = async () => {
-      setAdminUsersLoading(true);
-      setAdminUsersLoadError("");
-
-      try {
-        const response = await fetch("/api/admin-users", {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-        });
-        const result = await response.json();
-
-        if (!response.ok || !Array.isArray(result.users)) {
-          throw new Error(result.error || "Gagal memuat statistik pengguna.");
-        }
-
-        if (active) {
-          setAdminUsers(result.users as RegUser[]);
-          setUsersLoadError("");
-        }
-      } catch (error) {
-        console.error("Admin users load error:", error);
-        if (active) {
-          setAdminUsersLoadError(
-            error instanceof Error
-              ? error.message
-              : "Gagal memuat statistik pengguna."
-          );
-        }
-      } finally {
-        if (active) setAdminUsersLoading(false);
+      if (!response.ok || !Array.isArray(result.users)) {
+        throw new Error(result.error || "Gagal memuat statistik pengguna.");
       }
-    };
 
+      setAdminUsers(result.users as RegUser[]);
+      setUsersLoadError("");
+    } catch (error) {
+      console.error("Admin users load error:", error);
+      setAdminUsersLoadError(
+        error instanceof Error
+          ? error.message
+          : "Gagal memuat statistik pengguna."
+      );
+    } finally {
+      setAdminUsersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (currentRole !== "admin" || adminTab !== "users") return;
     void loadAdminUsers();
-
-    return () => {
-      active = false;
-    };
-  }, [currentRole]);
+  }, [currentRole, adminTab, loadAdminUsers]);
 
   // Pintasan admin: Ctrl + Shift + A
   useEffect(() => {
@@ -7237,11 +7224,21 @@ accept="image/jpeg,image/png,image/webp"
                     <>
                     <div className="mt-4 space-y-3">
                       <div className="flex flex-col gap-3">
-                        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                           <div>
                             <p className="text-sm font-bold">Konfigurasi Pengguna</p>
                             <p className="mt-0.5 text-xs text-gray-500">{adminUsers.length.toLocaleString("id-ID")} akun terdaftar · {adminUsers.filter((user) => user.is_makicos_member).length.toLocaleString("id-ID")} Member MAKICOS aktif · {adminUsers.filter((user) => (user.profile_titles || []).some((title) => title.title_key === "top_supporter")).length.toLocaleString("id-ID")} Top Supporter</p>
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => void loadAdminUsers()}
+                            disabled={adminUsersLoading}
+                            className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                            aria-label="Refresh data pengguna"
+                          >
+                            <span aria-hidden="true" className={adminUsersLoading ? "animate-spin" : ""}>↻</span>
+                            {adminUsersLoading ? "Memuat..." : "Refresh"}
+                          </button>
                         </div>
                         <div className="flex flex-wrap gap-2 rounded-xl bg-gray-100 p-1 dark:bg-gray-950">
                           <button type="button" onClick={() => { setAdminUserListTab("all"); setAdminUserPage(1); }} className={`flex-1 rounded-lg px-4 py-2.5 text-sm font-bold transition ${adminUserListTab === "all" ? "bg-white text-red-600 shadow-sm dark:bg-gray-800 dark:text-red-400" : "text-gray-500 hover:text-gray-900 dark:hover:text-white"}`}>Semua Pengguna <span className="ml-1 text-xs opacity-70">({adminUsers.length.toLocaleString("id-ID")})</span></button>
