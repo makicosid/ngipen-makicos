@@ -21,6 +21,7 @@ type Talent = {
   bookings: { date: string; status: string }[];
   views_count: number;
   likes_count: number;
+  created_at?: string;
 };
 type AdminTalent = Talent & { age: number; is_active: boolean; created_at?: string };
 type FormState = {
@@ -48,6 +49,7 @@ export default function TalentCosplayPage() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [regionFilter, setRegionFilter] = useState("ALL");
+  const [sortFilter, setSortFilter] = useState("VIEWS");
   const [currentPage, setCurrentPage] = useState(1);
   const TALENTS_PER_PAGE = 8;
   const [selected, setSelected] = useState<Talent | null>(null);
@@ -164,11 +166,29 @@ export default function TalentCosplayPage() {
       .sort((a, b) => a.localeCompare(b)),
     [talents],
   );
-  const filtered = useMemo(() => talents.filter((talent) => {
-    const matchesSearch = [talent.name, talent.role, talent.region].join(" ").toLowerCase().includes(search.toLowerCase());
-    return matchesSearch && (typeFilter === "ALL" || talent.talent_type === typeFilter) &&
-      (regionFilter === "ALL" || talent.region === regionFilter);
-  }), [talents, search, typeFilter, regionFilter]);
+  const filtered = useMemo(() => {
+    const result = talents.filter((talent) => {
+      const matchesSearch = [talent.name, talent.role, talent.region].join(" ").toLowerCase().includes(search.toLowerCase());
+      return matchesSearch && (typeFilter === "ALL" || talent.talent_type === typeFilter) &&
+        (regionFilter === "ALL" || talent.region === regionFilter);
+    });
+
+    const createdAt = (talent: Talent) => talent.created_at ? new Date(talent.created_at).getTime() : 0;
+    return result.sort((a, b) => {
+      if (sortFilter === "NEWEST") return createdAt(b) - createdAt(a) || a.name.localeCompare(b.name, "id");
+      if (sortFilter === "OLDEST") return createdAt(a) - createdAt(b) || a.name.localeCompare(b.name, "id");
+      if (sortFilter === "AZ") return a.name.localeCompare(b.name, "id");
+      if (sortFilter === "ZA") return b.name.localeCompare(a.name, "id");
+      if (sortFilter === "LIKES") {
+        return (b.likes_count || 0) - (a.likes_count || 0) ||
+          (b.views_count || 0) - (a.views_count || 0) ||
+          createdAt(b) - createdAt(a);
+      }
+      return (b.views_count || 0) - (a.views_count || 0) ||
+        (b.likes_count || 0) - (a.likes_count || 0) ||
+        createdAt(b) - createdAt(a);
+    });
+  }, [talents, search, typeFilter, regionFilter, sortFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / TALENTS_PER_PAGE));
   const paginatedTalents = useMemo(
@@ -178,7 +198,7 @@ export default function TalentCosplayPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, typeFilter, regionFilter]);
+  }, [search, typeFilter, regionFilter, sortFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -649,10 +669,18 @@ export default function TalentCosplayPage() {
           {isAdmin && <button onClick={() => setAdminOpen((open) => !open)} className="rounded-xl bg-gray-900 px-4 py-3 text-xs font-black text-white dark:bg-white dark:text-gray-900">{adminOpen ? "Tutup Panel Admin" : "Kelola Talent ↗"}</button>}
         </div>
 
-        <div className="mb-6 grid gap-3 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:grid-cols-[1fr_190px_210px]">
+        <div className="mb-6 grid gap-3 rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900 md:grid-cols-[1fr_170px_190px_210px]">
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama, role, atau wilayah..." className="min-w-0 rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm outline-none focus:border-red-500 dark:border-gray-700" />
           <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="rounded-xl border border-gray-200 bg-transparent px-4 py-3 text-sm dark:border-gray-700"><option value="ALL">Semua kategori</option><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option></select>
           <select value={regionFilter} onChange={(event) => setRegionFilter(event.target.value)} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-900"><option value="ALL">Semua wilayah</option>{regions.map((region) => <option key={region} value={region}>{region}</option>)}</select>
+          <select aria-label="Urutkan katalog talent" value={sortFilter} onChange={(event) => setSortFilter(event.target.value)} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold dark:border-gray-700 dark:bg-gray-900">
+            <option value="VIEWS">Views Terbanyak</option>
+            <option value="NEWEST">Terbaru</option>
+            <option value="OLDEST">Terlama</option>
+            <option value="AZ">Nama A–Z</option>
+            <option value="ZA">Nama Z–A</option>
+            <option value="LIKES">Likes Terbanyak</option>
+          </select>
         </div>
 
         {notice && <div className="mb-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{notice}</div>}
@@ -681,7 +709,13 @@ export default function TalentCosplayPage() {
                       <h3 className="line-clamp-2 min-h-10 pr-1 text-sm font-bold md:text-base">{talent.name}</h3>
                       <p className="mt-1 line-clamp-2 text-xs font-semibold text-red-600">{talent.role}</p>
                       <p className="mt-2 truncate text-xs text-gray-500 dark:text-gray-400">⌖ {talent.region}</p>
-                      <div className="mt-3 flex items-center gap-3 text-[10px] font-semibold text-gray-500"><span aria-label="Views">◉ {Number(talent.views_count || 0).toLocaleString("id-ID")}</span><span aria-label="Likes">♥ {Number(talent.likes_count || 0).toLocaleString("id-ID")}</span></div><img src="/mascots/kitsune-chan-head.png" alt="" aria-hidden="true" className="ngipen-fox-sticker pointer-events-none absolute bottom-1 right-2 h-10 w-10 object-contain drop-shadow-sm md:h-12 md:w-12" />
+                      <div className="mt-3 flex items-center gap-3 text-[10px] font-semibold text-gray-500">
+                        <span aria-label={Number(talent.views_count || 0).toLocaleString("id-ID") + " views"} className="inline-flex items-center gap-1">
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4 6.5-9.5 6.5S2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.7" /></svg>
+                          {Number(talent.views_count || 0).toLocaleString("id-ID")}
+                        </span>
+                        <span aria-label={Number(talent.likes_count || 0).toLocaleString("id-ID") + " likes"} className="inline-flex items-center gap-1"><span aria-hidden="true">♥</span>{Number(talent.likes_count || 0).toLocaleString("id-ID")}</span>
+                      </div><img src="/mascots/kitsune-chan-head.png" alt="" aria-hidden="true" className="ngipen-fox-sticker pointer-events-none absolute bottom-1 right-2 h-10 w-10 object-contain drop-shadow-sm md:h-12 md:w-12" />
                     </div>
                   </button>
                   <div className="flex items-center justify-between border-t border-red-100 bg-gradient-to-r from-white via-red-50/40 to-white px-3 py-2 dark:border-red-950 dark:from-gray-900 dark:via-red-950/20 dark:to-gray-900">
