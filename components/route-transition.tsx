@@ -19,7 +19,7 @@ export default function RouteTransition({ children }: { children: React.ReactNod
   const router = useRouter();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const pendingPathRef = useRef<string | null>(null);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timeoutRef = useRef<number | null>(null);
   const previousPathRef = useRef(pathname);
   const pathnameRef = useRef(pathname);
 
