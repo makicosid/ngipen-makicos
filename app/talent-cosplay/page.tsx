@@ -537,7 +537,7 @@ export default function TalentCosplayPage() {
         <div className="relative mx-auto max-w-7xl px-4 py-14 sm:py-20">
           <p className="text-xs font-black tracking-[.3em] text-red-400">MAKICOS TALENT DIRECTORY</p>
           <h1 className="mt-4 max-w-3xl text-4xl font-black leading-tight sm:text-6xl">TALENT <span className="text-red-500">COSPLAY</span></h1>
-          <p className="mt-5 max-w-2xl text-sm leading-7 text-gray-300 sm:text-base">Temukan talent cosplay dan event untuk kebutuhan acara, kolaborasi, serta project kreatif bersama MAKICOS.</p>
+          <p className="mt-5 max-w-2xl text-sm leading-7 text-gray-300 sm:text-base">Punya event seru atau campaign menarik? Kami punya talent yang siap ikut meramaikan dan jadi bagian dari keseruanmu!</p>
           <div className="mt-8 flex flex-wrap gap-3 text-xs font-bold">
             <span className="rounded-full border border-white/15 bg-white/5 px-4 py-2">✦ COSPLAY TALENT</span>
             <span className="rounded-full border border-white/15 bg-white/5 px-4 py-2">✦ EVENT TALENT</span>
@@ -547,7 +547,7 @@ export default function TalentCosplayPage() {
 
       <section id="talent-catalog" className="mx-auto max-w-7xl scroll-mt-6 px-4 py-8 sm:py-10">
         <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div><p className="text-xs font-black tracking-[.2em] text-red-600">DISCOVER OUR TALENTS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">Jelajahi Talent</h2><p className="mt-1 text-sm text-gray-500">Pilih talent sesuai kebutuhan project kamu.</p></div>
+          <div><p className="text-xs font-black tracking-[.2em] text-red-600">DISCOVER OUR TALENTS</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">Jelajahi Talent</h2><p className="mt-1 text-sm text-gray-500">Yuk, kenali talent kami dan temukan yang paling cocok buat event atau campaign kamu!</p></div>
           {isAdmin && <button onClick={() => setAdminOpen((open) => !open)} className="rounded-xl bg-gray-900 px-4 py-3 text-xs font-black text-white dark:bg-white dark:text-gray-900">{adminOpen ? "Tutup Panel Admin" : "Kelola Talent ↗"}</button>}
         </div>
 
