@@ -284,3 +284,51 @@ body {
     transition: none !important;
   }
 }
+
+
+/* NGIPEN: restrained page transition only between Home and Talent Cosplay. */
+@keyframes ngipenRouteEnterFromRight {
+  from { opacity: 0; filter: blur(3px); transform: translate3d(22px, 0, 0); }
+  to { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+}
+@keyframes ngipenRouteEnterFromLeft {
+  from { opacity: 0; filter: blur(3px); transform: translate3d(-22px, 0, 0); }
+  to { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+}
+@keyframes ngipenRouteLeave {
+  to { opacity: 0; filter: blur(2px); transform: translate3d(-16px, 0, 0); }
+}
+.ngipen-route-transition-root.ngipen-route-entering--from-right {
+  animation: ngipenRouteEnterFromRight 420ms cubic-bezier(.22,1,.36,1) both;
+}
+.ngipen-route-transition-root.ngipen-route-entering--from-left {
+  animation: ngipenRouteEnterFromLeft 420ms cubic-bezier(.22,1,.36,1) both;
+}
+.ngipen-route-transition-root.ngipen-route-leaving {
+  animation: ngipenRouteLeave 200ms ease-in both;
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  @keyframes ngipenRouteEnterFromRight {
+    from { opacity: 0; filter: blur(2px); transform: translate3d(12px, 0, 0); }
+    to { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+  }
+  @keyframes ngipenRouteEnterFromLeft {
+    from { opacity: 0; filter: blur(2px); transform: translate3d(-12px, 0, 0); }
+    to { opacity: 1; filter: blur(0); transform: translate3d(0, 0, 0); }
+  }
+  @keyframes ngipenRouteLeave {
+    to { opacity: 0; filter: blur(1px); transform: translate3d(-8px, 0, 0); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ngipen-route-transition-root.ngipen-route-entering--from-right,
+  .ngipen-route-transition-root.ngipen-route-entering--from-left,
+  .ngipen-route-transition-root.ngipen-route-leaving {
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}
