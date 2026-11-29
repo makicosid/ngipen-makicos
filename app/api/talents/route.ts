@@ -61,27 +61,35 @@ async function buildTalentList(admin: boolean, detailTalentId?: string) {
   const ids = talents.map((talent) => talent.id);
   if (!ids.length) return [];
 
-  const photoQuery = supabase.from("talent_photos")
+  // Public catalog needs only the primary image. Full photo sets and bookings
+  // are fetched only for a profile detail request. Admin keeps its full data.
+  let photoQuery = supabase.from("talent_photos")
     .select("id,talent_id,sort_order,is_primary,optimized_storage_path,thumbnail_storage_path")
     .in("talent_id", ids)
     .order("sort_order", { ascending: true });
+  if (!admin && !detailTalentId) photoQuery = photoQuery.eq("is_primary", true);
 
-  const bookingResult = admin
-    ? await supabase.from("talent_bookings")
+  const bookingQuery = admin
+    ? supabase.from("talent_bookings")
         .select("talent_id,booking_date,status")
         .in("talent_id", ids)
         .gte("booking_date", new Date().toISOString().slice(0, 10))
         .order("booking_date", { ascending: true })
-    : await supabase.from("public_talent_bookings")
-        .select("talent_id,booking_date,status")
-        .in("talent_id", ids)
-        .gte("booking_date", new Date().toISOString().slice(0, 10))
-        .order("booking_date", { ascending: true });
+    : detailTalentId
+      ? supabase.from("public_talent_bookings")
+          .select("talent_id,booking_date,status")
+          .in("talent_id", ids)
+          .gte("booking_date", new Date().toISOString().slice(0, 10))
+          .order("booking_date", { ascending: true })
+      : Promise.resolve({ data: [], error: null });
 
-  const { data: photos, error: photoError } = await photoQuery;
+  const [{ data: photos, error: photoError }, bookingResult] = await Promise.all([
+    photoQuery,
+    bookingQuery,
+  ]);
   if (photoError) throw photoError;
   if (bookingResult.error) throw bookingResult.error;
-  const bookings = bookingResult.data;
+  const bookings = bookingResult.data || [];
 
   const safePhotos = await Promise.all((photos || []).map(async (photo) => ({
     id: photo.id,

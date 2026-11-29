@@ -53,7 +53,9 @@ export default function TalentCosplayPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const TALENTS_PER_PAGE = 8;
   const [selected, setSelected] = useState<Talent | null>(null);
+  const [selectedProfileLoading, setSelectedProfileLoading] = useState(false);
   const [selectedLiked, setSelectedLiked] = useState(false);
+  const profileRequestId = useRef(0);
   const [canLikeSelected, setCanLikeSelected] = useState(false);
   const [likeSaving, setLikeSaving] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -204,52 +206,66 @@ export default function TalentCosplayPage() {
     if (currentPage > totalPages) setCurrentPage(totalPages);
   }, [currentPage, totalPages]);
 
-  const openTalentDetail = async (talent: Talent) => {
-    try {
-      const response = await fetch("/api/talents?detail=" + encodeURIComponent(talent.id), {
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-      const result = await response.json();
-      if (!response.ok || !Array.isArray(result.talents) || !result.talents[0]) {
-        throw new Error(result.error || "Gagal memuat foto talent.");
-      }
-      const detailTalent = result.talents[0] as Talent;
-      let liked = false;
-      let canLike = false;
+  const openTalentDetail = (talent: Talent) => {
+    const requestId = ++profileRequestId.current;
+    // Open immediately from catalog data; detail resources hydrate afterward.
+    setSelected({
+      ...talent,
+      photos: [],
+      bookings: [],
+    });
+    setSelectedLiked(false);
+    setCanLikeSelected(false);
+    setSelectedProfileLoading(true);
+    setMonth(new Date());
+
+    const loadDetails = async () => {
       try {
-        const engagementResponse = await fetch("/api/talents/engagement", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "view", talent_id: talent.id }),
-        });
-        const engagement = await engagementResponse.json();
+        const [detailResponse, engagementResponse] = await Promise.all([
+          fetch("/api/talents?detail=" + encodeURIComponent(talent.id), {
+            cache: "no-store",
+            credentials: "same-origin",
+          }),
+          fetch("/api/talents/engagement", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "view", talent_id: talent.id }),
+          }),
+        ]);
+
+        const [detail, engagement] = await Promise.all([
+          detailResponse.json(),
+          engagementResponse.json(),
+        ]);
+        if (requestId !== profileRequestId.current) return;
+        if (!detailResponse.ok || !Array.isArray(detail.talents) || !detail.talents[0]) {
+          throw new Error(detail.error || "Gagal memuat foto talent.");
+        }
+
+        const detailTalent = detail.talents[0] as Talent;
         if (engagementResponse.ok) {
-          liked = engagement.liked === true;
-          canLike = engagement.canLike === true;
-          if (typeof engagement.views_count === "number") {
-            detailTalent.views_count = engagement.views_count;
-          }
-          if (typeof engagement.likes_count === "number") {
-            detailTalent.likes_count = engagement.likes_count;
-          }
-          if (engagement.recorded === true) {
+          setSelectedLiked(engagement.liked === true);
+          setCanLikeSelected(engagement.canLike === true);
+          if (typeof engagement.views_count === "number") detailTalent.views_count = engagement.views_count;
+          if (typeof engagement.likes_count === "number") detailTalent.likes_count = engagement.likes_count;
+          if (engagement.recorded === true && typeof engagement.views_count === "number") {
             setTalents((current) => current.map((item) => item.id === talent.id
-              ? { ...item, views_count: detailTalent.views_count }
+              ? { ...item, views_count: engagement.views_count }
               : item));
           }
         }
-      } catch {
-        // Profile details remain available if the engagement endpoint is temporarily unavailable.
+        setSelected(detailTalent);
+      } catch (error) {
+        if (requestId === profileRequestId.current) {
+          setNotice(error instanceof Error ? error.message : "Gagal memuat detail talent.");
+        }
+      } finally {
+        if (requestId === profileRequestId.current) setSelectedProfileLoading(false);
       }
-      setSelectedLiked(liked);
-      setCanLikeSelected(canLike);
-      setSelected(detailTalent);
-      setMonth(new Date());
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Gagal memuat detail talent.");
-    }
+    };
+
+    void loadDetails();
   };
 
   const toggleSelectedLike = async () => {
@@ -701,7 +717,7 @@ export default function TalentCosplayPage() {
                       className="relative aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800 select-none"
                       style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
                     >
-                      {(cover?.thumbnail_url || cover?.preview_url) ? <img src={(cover.thumbnail_url || cover.preview_url)!} alt={talent.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
+                      {(cover?.thumbnail_url || cover?.preview_url) ? <img src={(cover.thumbnail_url || cover.preview_url)!} alt={talent.name} loading="lazy" decoding="async" draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover transition duration-300 group-hover:scale-105" /> : <div className="flex h-full items-center justify-center text-5xl text-gray-300">✦</div>}
                       <span className="absolute left-2 top-2 rounded-full bg-red-600 px-2 py-1 text-[9px] font-black tracking-wider text-white md:left-3 md:top-3 md:px-3 md:text-[10px]">{talent.talent_type}</span>
                       <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-1 text-[9px] font-bold text-white md:bottom-3 md:right-3 md:px-3 md:text-[10px]">{talent.photos.length} FOTO</span>
                     </div>
@@ -884,11 +900,15 @@ export default function TalentCosplayPage() {
         </div>
       </section>}
 
-      {selected && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-5" onClick={() => setSelected(null)}>
+      {selected && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-5" onClick={() => { profileRequestId.current += 1; setSelected(null); setSelectedProfileLoading(false); }}>
         <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-gray-950 sm:rounded-3xl sm:p-7" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-red-600">TALENT PROFILE</p><h2 className="mt-2 text-2xl font-black">{selected.name}</h2><p className="mt-1 text-sm text-gray-500">{selected.role} · {selected.region}</p></div><button onClick={() => setSelected(null)} className="rounded-full border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">✕</button></div>
+          <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-red-600">TALENT PROFILE</p><h2 className="mt-2 text-2xl font-black">{selected.name}</h2><p className="mt-1 text-sm text-gray-500">{selected.role} · {selected.region}</p></div><button onClick={() => { profileRequestId.current += 1; setSelected(null); setSelectedProfileLoading(false); }} className="rounded-full border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">✕</button></div>
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm dark:bg-gray-900"><span>◉ <strong>{Number(selected.views_count || 0).toLocaleString("id-ID")}</strong> views</span><span>♥ <strong>{Number(selected.likes_count || 0).toLocaleString("id-ID")}</strong> likes</span><button type="button" disabled={!canLikeSelected || likeSaving} onClick={() => void toggleSelectedLike()} className={`ml-auto rounded-full px-4 py-2 text-xs font-black ${selectedLiked ? "bg-red-600 text-white" : "border border-red-200 text-red-600 dark:border-red-900"} disabled:cursor-not-allowed disabled:opacity-50`}>{likeSaving ? "Memproses..." : selectedLiked ? "♥ Disukai" : "♡ Like"}</button>{!canLikeSelected && <span className="w-full text-[11px] text-gray-500">Login sebagai User untuk memberi like. Admin tidak dihitung.</span>}</div>
-          <div className="mt-6 grid gap-3 grid-cols-2 sm:grid-cols-4">{selected.photos.map((photo) => <div key={photo.id} onContextMenu={(event) => event.preventDefault()} style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }} className="aspect-[4/5] overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800 select-none">{photo.preview_url && <img src={photo.preview_url} alt={selected.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover" />}</div>)}</div>
+          <div className="mt-6 grid gap-3 grid-cols-2 sm:grid-cols-4">
+            {selectedProfileLoading && selected.photos.length === 0
+              ? [0, 1, 2, 3].map((item) => <div key={item} className="aspect-[4/5] animate-pulse rounded-xl bg-gray-200 dark:bg-gray-800" />)
+              : selected.photos.map((photo) => <div key={photo.id} onContextMenu={(event) => event.preventDefault()} style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }} className="aspect-[4/5] overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800 select-none">{photo.preview_url && <img src={photo.preview_url} alt={selected.name} loading="lazy" draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover" />}</div>)}
+          </div>
           <div className="mt-7 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
             <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">Kalender Ketersediaan</h3><p className="mt-1 text-xs text-gray-500">Tanggal merah menandakan talent sudah booked.</p></div><div className="flex gap-2"><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">‹</button><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">›</button></div></div>
             <p className="my-4 text-center font-bold">{month.toLocaleDateString("id-ID", { month: "long", year: "numeric" })}</p>
