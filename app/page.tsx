@@ -1010,6 +1010,7 @@ const resumeWeekCarouselSoon = () => {
 
   const [registeredUsers, setRegisteredUsers] = useState<RegUser[]>([]);
   const [adminUsers, setAdminUsers] = useState<RegUser[]>([]);
+  const [adminUsersSync, setAdminUsersSync] = useState<{ totalInDatabase: number | null; totalReturned: number; complete: boolean } | null>(null);
   const [usersLoadError, setUsersLoadError] = useState("");
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
   const [adminUsersLoadError, setAdminUsersLoadError] = useState("");
@@ -1641,6 +1642,11 @@ const handleRentalImage = (file: File | null) => {
       }
 
       setAdminUsers(result.users as RegUser[]);
+      setAdminUsersSync(
+        result.usersSync && typeof result.usersSync === "object"
+          ? result.usersSync
+          : { totalInDatabase: null, totalReturned: result.users.length, complete: true }
+      );
       setUsersLoadError("");
     } catch (error) {
       console.error("Admin users load error:", error);
@@ -1656,7 +1662,20 @@ const handleRentalImage = (file: File | null) => {
 
   useEffect(() => {
     if (currentRole !== "admin" || adminTab !== "users") return;
+
     void loadAdminUsers();
+
+    // Sinkronkan daftar pengguna secara berkala saat panel Pengguna terbuka.
+    const refreshUsers = () => {
+      if (document.visibilityState === "visible") void loadAdminUsers();
+    };
+    const intervalId = window.setInterval(refreshUsers, 30_000);
+    window.addEventListener("focus", refreshUsers);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshUsers);
+    };
   }, [currentRole, adminTab, loadAdminUsers]);
 
   // Pintasan admin: Ctrl + Shift + A
@@ -5084,6 +5103,12 @@ const shareEvent = async (event: Event) => {
                     ) : adminUsersLoadError ? (
                       <p className="px-4 py-4 text-sm text-red-600 dark:text-red-300">Data pengguna belum dapat dimuat: {adminUsersLoadError}</p>
                     ) : (
+                      <>
+                      {adminUsersSync && !adminUsersSync.complete && (
+                        <p className="px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
+                          Data belum lengkap: API mengembalikan {adminUsersSync.totalReturned.toLocaleString("id-ID")} dari {adminUsersSync.totalInDatabase?.toLocaleString("id-ID") ?? "jumlah yang belum diketahui"} akun menurut hitungan database. Silakan refresh atau periksa log API.
+                        </p>
+                      )}
                       <table className="w-full text-sm">
                         <tbody>
                           <tr className="border-b border-gray-100 dark:border-gray-800">
@@ -5100,6 +5125,7 @@ const shareEvent = async (event: Event) => {
                           </tr>
                         </tbody>
                       </table>
+                      </>
                     )}
                   </div>
 
