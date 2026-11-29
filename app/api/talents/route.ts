@@ -51,7 +51,7 @@ async function buildTalentList(admin: boolean, detailTalentId?: string) {
   } else {
     let query = supabase.from("talents").select(PUBLIC_TALENT_FIELDS).eq("is_active", true);
     if (detailTalentId) query = query.eq("id", detailTalentId);
-    else query = query.order("name", { ascending: true });
+    else query = query.order("views_count", { ascending: false }).order("likes_count", { ascending: false }).order("created_at", { ascending: false });
 
     const { data, error } = await query;
     if (error) throw error;
