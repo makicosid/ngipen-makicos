@@ -165,7 +165,11 @@ export async function GET(request: NextRequest) {
       // Gunakan total count sebagai acuan agar pagination tidak berhenti
       // hanya karena ukuran halaman lebih kecil dari PAGE_SIZE.
       if (page.length === 0) break;
-      if (totalUsersCount !== null && users.length >= totalUsersCount) break;
+      if (totalUsersCount !== null) {
+        if (users.length >= totalUsersCount) break;
+        // Jika count tersedia, lanjutkan walaupun halaman parsial.
+        continue;
+      }
       if (page.length < PAGE_SIZE) break;
     }
 
