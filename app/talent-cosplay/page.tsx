@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 type Photo = {
   id: string;
@@ -688,7 +688,7 @@ export default function TalentCosplayPage() {
                     </thead>
                     <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                       {adminPaginatedTalents.map((talent) => (
-                        <>
+                        <Fragment key={talent.id}>
                           <tr key={talent.id} className="bg-white dark:bg-gray-900">
                             <td className="px-4 py-4"><p className="font-bold">{talent.name}</p><p className="mt-1 text-xs text-gray-500">{talent.age} tahun · {talent.region}</p></td>
                             <td className="px-4 py-4"><p className="text-xs font-bold">{talent.talent_type}</p><p className="mt-1 text-xs text-gray-500">{talent.role}</p></td>
@@ -708,7 +708,7 @@ export default function TalentCosplayPage() {
                           </tr>
                           {form.id === talent.id && <tr key={talent.id + "-edit"}><td colSpan={5} className="bg-red-50/40 px-4 py-5 dark:bg-red-950/10"><div className="mb-3 flex items-center justify-between"><p className="text-sm font-black">Edit Talent · {talent.name}</p><button type="button" onClick={() => { setForm(emptyForm); setSelectedPhotoFiles([]); }} className="text-xs font-bold text-gray-500">Tutup ×</button></div>{renderTalentForm()}</td></tr>}
                           {openBookingId === talent.id && <tr key={talent.id + "-booking"}><td colSpan={5} className="bg-gray-50 px-4 py-4 dark:bg-gray-950"><div className="grid gap-3 sm:grid-cols-[1fr_auto]"><div><p className="text-xs font-black">Kalender Booking · {talent.name}</p><p className="mt-1 text-xs text-gray-500">Tanggal merah adalah tanggal yang sudah dipesan.</p></div><div className="flex gap-2"><input type="date" min={today} value={bookingDate} onChange={(event) => setBookingDate(event.target.value)} className="min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900"/><button type="button" disabled={!bookingDate} onClick={() => void setBooked(talent.id, bookingDate, true)} className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-gray-900">Tandai Booked</button></div></div><div className="mt-3 flex flex-wrap gap-2">{talent.bookings.map((booking) => <button key={booking.date} type="button" onClick={() => void setBooked(talent.id, booking.date, false)} title="Klik untuk mengembalikan tanggal menjadi tersedia" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">{booking.date} · Booked ×</button>)}</div></td></tr>}
-                        </>
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
