@@ -33,6 +33,8 @@ export default function RouteTransition({ children }: { children: React.ReactNod
 
     wrapper.classList.remove(
       "ngipen-route-leaving",
+      "ngipen-route-leaving--to-talent",
+      "ngipen-route-leaving--to-home",
       "ngipen-route-entering--from-right",
       "ngipen-route-entering--from-left"
     );
@@ -87,7 +89,10 @@ export default function RouteTransition({ children }: { children: React.ReactNod
         "ngipen-route-entering--from-right",
         "ngipen-route-entering--from-left"
       );
-      wrapper?.classList.add("ngipen-route-leaving");
+      wrapper?.classList.add(
+        "ngipen-route-leaving",
+        to === TALENT_PATH ? "ngipen-route-leaving--to-talent" : "ngipen-route-leaving--to-home"
+      );
 
       timeoutRef.current = window.setTimeout(() => {
         router.push(destination.pathname + destination.search + destination.hash);
