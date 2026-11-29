@@ -2844,7 +2844,15 @@ if (!allowedImageTypes.includes(docFile.type)) {
       const refreshedResult = await refreshed.json();
       if (!refreshed.ok || !Array.isArray(refreshedResult.users)) throw new Error("Title berubah, tetapi daftar pengguna gagal diperbarui. Muat ulang panel admin.");
       setAdminUsers(refreshedResult.users);
-      const updated = refreshedResult.users.find((user: RegUser) => String(user.id) === String(target.id));
+      const refreshedUsers = refreshedResult.users as RegUser[];
+      setAdminUserSummary({
+        totalUsers: refreshedUsers.length,
+        memberUsers: refreshedUsers.filter((user) => Boolean(user.is_makicos_member)).length,
+        topSupporterUsers: refreshedUsers.filter((user) =>
+          (user.profile_titles || []).some((title) => title.title_key === "top_supporter")
+        ).length,
+      });
+      const updated = refreshedUsers.find((user: RegUser) => String(user.id) === String(target.id));
       if (updated) setSelectedAdminUser(updated);
       setToast(hasTitle ? "Top Supporter berhasil dicabut." : "Top Supporter berhasil diberikan.");
     } catch (error) {
@@ -2863,6 +2871,10 @@ if (!allowedImageTypes.includes(docFile.type)) {
       if (!response.ok || !result.success) throw new Error(result.error || "Gagal memperbarui membership.");
       const updated = { ...target, is_makicos_member: result.is_makicos_member, selected_frame_key: result.selected_frame_key };
       setAdminUsers((prev) => prev.map((user) => String(user.id) === String(target.id) ? { ...user, ...updated } : user));
+      setAdminUserSummary((prev) => ({
+        ...prev,
+        memberUsers: Math.max(0, prev.memberUsers + (result.is_makicos_member ? 1 : -1)),
+      }));
       setRegisteredUsers((prev) => prev.map((user) => String(user.id) === String(target.id) ? { ...user, ...updated } : user));
       setSelectedAdminUser((prev) => prev && String(prev.id) === String(target.id) ? { ...prev, ...updated } : prev);
       setToast(result.is_makicos_member ? "Membership MAKICOS berhasil diberikan. Frame kartu profil member aktif." : "Membership dicabut. Frame kartu profil member dinonaktifkan; pilihan frame foto profil tetap.");
