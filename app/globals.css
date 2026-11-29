@@ -304,9 +304,16 @@ body {
 .ngipen-route-transition-root.ngipen-route-entering--from-left {
   animation: ngipenRouteEnterFromLeft 420ms cubic-bezier(.22,1,.36,1) both;
 }
-.ngipen-route-transition-root.ngipen-route-leaving {
+.ngipen-route-transition-root.ngipen-route-leaving--to-talent {
   animation: ngipenRouteLeave 200ms ease-in both;
   pointer-events: none;
+}
+.ngipen-route-transition-root.ngipen-route-leaving--to-home {
+  animation: ngipenRouteLeaveToHome 200ms ease-in both;
+  pointer-events: none;
+}
+@keyframes ngipenRouteLeaveToHome {
+  to { opacity: 0; filter: blur(2px); transform: translate3d(16px, 0, 0); }
 }
 @media (max-width: 767px) {
   @keyframes ngipenRouteEnterFromRight {
@@ -320,11 +327,15 @@ body {
   @keyframes ngipenRouteLeave {
     to { opacity: 0; filter: blur(1px); transform: translate3d(-8px, 0, 0); }
   }
+  @keyframes ngipenRouteLeaveToHome {
+    to { opacity: 0; filter: blur(1px); transform: translate3d(8px, 0, 0); }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ngipen-route-transition-root.ngipen-route-entering--from-right,
   .ngipen-route-transition-root.ngipen-route-entering--from-left,
-  .ngipen-route-transition-root.ngipen-route-leaving {
+  .ngipen-route-transition-root.ngipen-route-leaving--to-talent,
+  .ngipen-route-transition-root.ngipen-route-leaving--to-home {
     animation: none !important;
     filter: none !important;
     transform: none !important;
