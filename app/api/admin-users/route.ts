@@ -146,24 +146,23 @@ export async function GET(request: NextRequest) {
     let cursorId: string | null = null;
 
     for (;;) {
-      let usersQuery = supabase
+      // Filter cursor dibuat langsung di query agar tipe builder Supabase
+      // tetap terinferensi dan tidak berubah melalui assignment ulang.
+      const cursorFilter =
+        cursorCreatedAt !== null && cursorId !== null
+          ? `created_at.lt.${cursorCreatedAt},and(created_at.eq.${cursorCreatedAt},id.lt.${cursorId})`
+          : "id.not.is.null";
+
+      const { data: userPage, error: usersError, count } = await supabase
         .from("users")
         .select(
           "id,username,display_name,bio,avatar_url,instagram_url,tiktok_url,created_at,is_makicos_member,selected_frame_key",
           { count: totalUsersCount === null ? "exact" : undefined }
         )
+        .or(cursorFilter)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(PAGE_SIZE);
-
-      if (cursorCreatedAt !== null && cursorId !== null) {
-        // Lanjutkan tepat setelah baris terakhir halaman sebelumnya.
-        usersQuery = usersQuery.or(
-          `created_at.lt.${cursorCreatedAt},and(created_at.eq.${cursorCreatedAt},id.lt.${cursorId})`
-        );
-      }
-
-      const { data: userPage, error: usersError, count } = await usersQuery;
 
       if (usersError) {
         console.error("Admin users query error:", usersError);
