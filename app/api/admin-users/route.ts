@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ADMIN_COOKIE_NAME = "ngipen_admin_session";
-const PAGE_SIZE = 1000;
+const PAGE_SIZE = 200;
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -140,10 +140,15 @@ export async function GET(request: NextRequest) {
     // Ambil seluruh akun dengan pagination agar statistik tidak terpotong
     // oleh batas maksimum baris default Supabase.
     const users: any[] = [];
+    let totalUsersCount: number | null = null;
+
     for (let from = 0; ; from += PAGE_SIZE) {
-      const { data: userPage, error: usersError } = await supabase
+      const { data: userPage, error: usersError, count } = await supabase
         .from("users")
-        .select("id,username,display_name,bio,avatar_url,instagram_url,tiktok_url,created_at,is_makicos_member,selected_frame_key")
+        .select(
+          "id,username,display_name,bio,avatar_url,instagram_url,tiktok_url,created_at,is_makicos_member,selected_frame_key",
+          { count: from === 0 ? "exact" : undefined }
+        )
         .order("created_at", { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
 
@@ -152,9 +157,26 @@ export async function GET(request: NextRequest) {
         return json({ error: "Gagal mengambil daftar pengguna." }, 500);
       }
 
+      if (from === 0) totalUsersCount = count ?? null;
+
       const page = userPage || [];
       users.push(...page);
+
+      // Gunakan total count sebagai acuan agar pagination tidak berhenti
+      // hanya karena ukuran halaman lebih kecil dari PAGE_SIZE.
+      if (page.length === 0) break;
+      if (totalUsersCount !== null && users.length >= totalUsersCount) break;
       if (page.length < PAGE_SIZE) break;
+    }
+
+    const usersSync = {
+      totalInDatabase: totalUsersCount,
+      totalReturned: users.length,
+      complete: totalUsersCount === null || users.length === totalUsersCount,
+    };
+
+    if (!usersSync.complete) {
+      console.error("Admin users pagination incomplete:", usersSync);
     }
 
     const userIds = users.map((user: any) => String(user.id));
@@ -228,6 +250,7 @@ export async function GET(request: NextRequest) {
     return json({
       success: true,
       users: result,
+      usersSync,
     });
   } catch (error) {
     console.error("Admin users API error:", error);
