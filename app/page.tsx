@@ -1630,7 +1630,9 @@ const handleRentalImage = (file: File | null) => {
   // Muat ulang data pengguna setiap kali Admin membuka tab Pengguna.
   const loadAdminUsers = useCallback(async () => {
     setAdminUsersLoading(true);
+    setAdminUserSummaryLoading(true);
     setAdminUsersLoadError("");
+    setAdminUserSummaryError("");
 
     try {
       const response = await fetch("/api/admin-users", {
@@ -1644,68 +1646,50 @@ const handleRentalImage = (file: File | null) => {
         throw new Error(result.error || "Gagal memuat statistik pengguna.");
       }
 
-      setAdminUsers(result.users as RegUser[]);
+      const loadedUsers = result.users as RegUser[];
+      setAdminUsers(loadedUsers);
+
+      // Dashboard dan tab Pengguna memakai satu sumber data yang sama.
+      // Semua angka dihitung dari daftar akun yang benar-benar diterima UI.
+      setAdminUserSummary({
+        totalUsers: loadedUsers.length,
+        memberUsers: loadedUsers.filter((user) => Boolean(user.is_makicos_member)).length,
+        topSupporterUsers: loadedUsers.filter((user) =>
+          (user.profile_titles || []).some((title) => title.title_key === "top_supporter")
+        ).length,
+      });
+
       setAdminUsersSync(
         result.usersSync && typeof result.usersSync === "object"
           ? result.usersSync
-          : { totalInDatabase: null, totalReturned: result.users.length, complete: true }
+          : { totalInDatabase: null, totalReturned: loadedUsers.length, complete: true }
       );
       setUsersLoadError("");
     } catch (error) {
       console.error("Admin users load error:", error);
-      setAdminUsersLoadError(
-        error instanceof Error
-          ? error.message
-          : "Gagal memuat statistik pengguna."
-      );
+      const message = error instanceof Error ? error.message : "Gagal memuat statistik pengguna.";
+      setAdminUsersLoadError(message);
+      setAdminUserSummaryError(message);
     } finally {
       setAdminUsersLoading(false);
-    }
-  }, []);
-
-  // Muat ringkasan statistik ringan segera setelah sesi Admin aktif.
-  const loadAdminUserSummary = useCallback(async () => {
-    setAdminUserSummaryLoading(true);
-    setAdminUserSummaryError("");
-    try {
-      const response = await fetch("/api/admin-users/summary", {
-        method: "GET",
-        credentials: "include",
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success || !result.summary) {
-        throw new Error(result.error || "Gagal memuat ringkasan statistik pengguna.");
-      }
-      setAdminUserSummary({
-        totalUsers: Number(result.summary.totalUsers) || 0,
-        memberUsers: Number(result.summary.memberUsers) || 0,
-        topSupporterUsers: Number(result.summary.topSupporterUsers) || 0,
-      });
-    } catch (error) {
-      console.error("Admin user summary load error:", error);
-      setAdminUserSummaryError(error instanceof Error ? error.message : "Gagal memuat ringkasan statistik pengguna.");
-    } finally {
       setAdminUserSummaryLoading(false);
     }
   }, []);
 
   useEffect(() => {
     if (currentRole !== "admin") {
+      setAdminUsers([]);
       setAdminUserSummary({ totalUsers: 0, memberUsers: 0, topSupporterUsers: 0 });
       setAdminUserSummaryError("");
+      setAdminUsersLoadError("");
+      setAdminUsersSync(null);
       return;
     }
-    // Ambil sekali saat sesi Admin aktif; pembaruan berikutnya melalui tombol Refresh.
-    void loadAdminUserSummary();
-  }, [currentRole, loadAdminUserSummary]);
 
-  useEffect(() => {
-    if (currentRole !== "admin" || adminTab !== "users") return;
-
-    // Muat daftar saat tab Pengguna pertama kali dibuka; pembaruan selanjutnya manual.
+    // Muat satu dataset saat sesi Admin aktif. Dashboard dan tab Pengguna
+    // kemudian menggunakan state yang sama; refresh dilakukan manual.
     void loadAdminUsers();
-  }, [currentRole, adminTab, loadAdminUsers]);
+  }, [currentRole, loadAdminUsers]);
 
   // Pintasan admin: Ctrl + Shift + A
   useEffect(() => {
@@ -5131,7 +5115,7 @@ const shareEvent = async (event: Event) => {
                         </div>
                         <button
                           type="button"
-                          onClick={() => void loadAdminUserSummary()}
+                          onClick={() => void loadAdminUsers()}
                           disabled={adminUserSummaryLoading}
                           className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
                           aria-label="Refresh statistik pengguna"
@@ -7294,14 +7278,14 @@ accept="image/jpeg,image/png,image/webp"
                           <button
                             type="button"
                             onClick={() => {
-                              void Promise.all([loadAdminUsers(), loadAdminUserSummary()]);
+                              void loadAdminUsers();
                             }}
-                            disabled={adminUsersLoading || adminUserSummaryLoading}
+                            disabled={adminUsersLoading}
                             className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
                             aria-label="Refresh data pengguna"
                           >
                             <span aria-hidden="true" className={adminUsersLoading ? "animate-spin" : ""}>↻</span>
-                            {adminUsersLoading || adminUserSummaryLoading ? "Memuat..." : "Refresh"}
+                            {adminUsersLoading ? "Memuat..." : "Refresh"}
                           </button>
                         </div>
                         <div className="flex flex-wrap gap-2 rounded-xl bg-gray-100 p-1 dark:bg-gray-950">
