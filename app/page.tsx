@@ -1010,6 +1010,9 @@ const resumeWeekCarouselSoon = () => {
 
   const [registeredUsers, setRegisteredUsers] = useState<RegUser[]>([]);
   const [adminUsers, setAdminUsers] = useState<RegUser[]>([]);
+  const [adminUserSummary, setAdminUserSummary] = useState({ totalUsers: 0, memberUsers: 0, topSupporterUsers: 0 });
+  const [adminUserSummaryLoading, setAdminUserSummaryLoading] = useState(false);
+  const [adminUserSummaryError, setAdminUserSummaryError] = useState("");
   const [adminUsersSync, setAdminUsersSync] = useState<{ totalInDatabase: number | null; totalReturned: number; complete: boolean } | null>(null);
   const [usersLoadError, setUsersLoadError] = useState("");
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
@@ -1659,6 +1662,53 @@ const handleRentalImage = (file: File | null) => {
       setAdminUsersLoading(false);
     }
   }, []);
+
+  // Muat ringkasan statistik ringan segera setelah sesi Admin aktif.
+  const loadAdminUserSummary = useCallback(async () => {
+    setAdminUserSummaryLoading(true);
+    setAdminUserSummaryError("");
+    try {
+      const response = await fetch("/api/admin-users/summary", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.summary) {
+        throw new Error(result.error || "Gagal memuat ringkasan statistik pengguna.");
+      }
+      setAdminUserSummary({
+        totalUsers: Number(result.summary.totalUsers) || 0,
+        memberUsers: Number(result.summary.memberUsers) || 0,
+        topSupporterUsers: Number(result.summary.topSupporterUsers) || 0,
+      });
+    } catch (error) {
+      console.error("Admin user summary load error:", error);
+      setAdminUserSummaryError(error instanceof Error ? error.message : "Gagal memuat ringkasan statistik pengguna.");
+    } finally {
+      setAdminUserSummaryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (currentRole !== "admin") {
+      setAdminUserSummary({ totalUsers: 0, memberUsers: 0, topSupporterUsers: 0 });
+      setAdminUserSummaryError("");
+      return;
+    }
+    void loadAdminUserSummary();
+    const refreshSummary = () => {
+      if (document.visibilityState === "visible") void loadAdminUserSummary();
+    };
+    const intervalId = window.setInterval(refreshSummary, 60_000);
+    window.addEventListener("focus", refreshSummary);
+    document.addEventListener("visibilitychange", refreshSummary);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshSummary);
+      document.removeEventListener("visibilitychange", refreshSummary);
+    };
+  }, [currentRole, loadAdminUserSummary]);
 
   useEffect(() => {
     if (currentRole !== "admin" || adminTab !== "users") return;
@@ -5098,13 +5148,13 @@ const shareEvent = async (event: Event) => {
                       <h3 className="text-sm font-black text-gray-900 dark:text-white">Informasi Pengguna & Member</h3>
                       <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Ringkasan dari sumber data pengguna yang sama.</p>
                     </div>
-                    {adminUsersLoading ? (
+                    {adminUserSummaryLoading ? (
                       <p className="px-4 py-4 text-sm text-gray-500">Memuat data pengguna...</p>
-                    ) : adminUsersLoadError ? (
-                      <p className="px-4 py-4 text-sm text-red-600 dark:text-red-300">Data pengguna belum dapat dimuat: {adminUsersLoadError}</p>
+                    ) : adminUserSummaryError ? (
+                      <p className="px-4 py-4 text-sm text-red-600 dark:text-red-300">Data pengguna belum dapat dimuat: {adminUserSummaryError}</p>
                     ) : (
                       <>
-                      {adminUsersSync && !adminUsersSync.complete && (
+                      {false && (
                         <p className="px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
                           Data belum lengkap: API mengembalikan {adminUsersSync.totalReturned.toLocaleString("id-ID")} dari {adminUsersSync.totalInDatabase?.toLocaleString("id-ID") ?? "jumlah yang belum diketahui"} akun menurut hitungan database. Silakan refresh atau periksa log API.
                         </p>
@@ -5113,15 +5163,15 @@ const shareEvent = async (event: Event) => {
                         <tbody>
                           <tr className="border-b border-gray-100 dark:border-gray-800">
                             <th scope="row" className="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-300">Total pengguna</th>
-                            <td className="px-4 py-3 text-right font-black tabular-nums">{adminUsers.length.toLocaleString("id-ID")}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums">{adminUserSummary.totalUsers.toLocaleString("id-ID")}</td>
                           </tr>
                           <tr className="border-b border-gray-100 dark:border-gray-800">
                             <th scope="row" className="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-300">Member MAKICOS aktif</th>
-                            <td className="px-4 py-3 text-right font-black tabular-nums text-amber-700 dark:text-amber-300">{adminUsers.filter((user) => user.is_makicos_member).length.toLocaleString("id-ID")}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums text-amber-700 dark:text-amber-300">{adminUserSummary.memberUsers.toLocaleString("id-ID")}</td>
                           </tr>
                           <tr>
                             <th scope="row" className="px-4 py-3 text-left font-semibold text-gray-600 dark:text-gray-300">Top Supporter</th>
-                            <td className="px-4 py-3 text-right font-black tabular-nums text-[#B42335] dark:text-[#F3A1A8]">{adminUsers.filter((user) => (user.profile_titles || []).some((title) => title.title_key === "top_supporter")).length.toLocaleString("id-ID")}</td>
+                            <td className="px-4 py-3 text-right font-black tabular-nums text-[#B42335] dark:text-[#F3A1A8]">{adminUserSummary.topSupporterUsers.toLocaleString("id-ID")}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -5129,13 +5179,11 @@ const shareEvent = async (event: Event) => {
                     )}
                   </div>
 
-                  {!adminUsersLoading && !adminUsersLoadError && (() => {
-                    const totalUsers = adminUsers.length;
-                    const memberUsers = adminUsers.filter((user) => user.is_makicos_member).length;
+                  {!adminUserSummaryLoading && !adminUserSummaryError && (() => {
+                    const totalUsers = adminUserSummary.totalUsers;
+                    const memberUsers = adminUserSummary.memberUsers;
                     const nonMemberUsers = Math.max(0, totalUsers - memberUsers);
-                    const topSupporterUsers = adminUsers.filter((user) =>
-                      (user.profile_titles || []).some((title) => title.title_key === "top_supporter")
-                    ).length;
+                    const topSupporterUsers = adminUserSummary.topSupporterUsers;
                     const memberPercent = totalUsers > 0 ? (memberUsers / totalUsers) * 100 : 0;
                     const nonMemberPercent = totalUsers > 0 ? (nonMemberUsers / totalUsers) * 100 : 0;
                     const donutCircumference = 2 * Math.PI * 42;
