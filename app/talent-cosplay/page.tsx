@@ -747,7 +747,6 @@ export default function TalentCosplayPage() {
               </div>
             </>
           )}
-          </div>
         </div>
       </section>}
 
