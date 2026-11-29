@@ -20,17 +20,33 @@ export default function RouteTransition({ children }: { children: React.ReactNod
   const wrapperRef = useRef<HTMLDivElement>(null);
   const pendingPathRef = useRef<string | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previousPathRef = useRef(pathname);
   const pathnameRef = useRef(pathname);
 
   useEffect(() => {
+    const previousPath = previousPathRef.current;
+    previousPathRef.current = pathname;
     pathnameRef.current = pathname;
+
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
 
-    wrapper.classList.remove("ngipen-route-leaving");
-    wrapper.classList.add("ngipen-route-entering");
+    wrapper.classList.remove(
+      "ngipen-route-leaving",
+      "ngipen-route-entering--from-right",
+      "ngipen-route-entering--from-left"
+    );
+
+    if (!isTransitionPair(previousPath, pathname)) return;
+
+    const enteringClass =
+      previousPath === HOME_PATH
+        ? "ngipen-route-entering--from-right"
+        : "ngipen-route-entering--from-left";
+
+    wrapper.classList.add(enteringClass);
     const animationTimeout = window.setTimeout(() => {
-      wrapper.classList.remove("ngipen-route-entering");
+      wrapper.classList.remove(enteringClass);
     }, 480);
 
     return () => window.clearTimeout(animationTimeout);
@@ -60,13 +76,17 @@ export default function RouteTransition({ children }: { children: React.ReactNod
       const from = pathnameRef.current;
       const to = destination.pathname;
       if (!isTransitionPair(from, to) || from === to) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
       event.preventDefault();
       if (pendingPathRef.current) return;
 
       pendingPathRef.current = to;
       const wrapper = wrapperRef.current;
-      wrapper?.classList.remove("ngipen-route-entering");
+      wrapper?.classList.remove(
+        "ngipen-route-entering--from-right",
+        "ngipen-route-entering--from-left"
+      );
       wrapper?.classList.add("ngipen-route-leaving");
 
       timeoutRef.current = window.setTimeout(() => {
