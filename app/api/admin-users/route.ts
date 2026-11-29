@@ -137,39 +137,59 @@ export async function GET(request: NextRequest) {
 
     const supabase = getSupabaseAdmin();
 
-    // Ambil seluruh akun dengan pagination agar statistik tidak terpotong
-    // oleh batas maksimum baris default Supabase.
+    // Ambil seluruh akun dengan keyset pagination. Cursor menggunakan
+    // created_at + id agar urutan tetap deterministik saat beberapa akun
+    // memiliki timestamp yang sama dan tidak bergantung pada offset.
     const users: any[] = [];
     let totalUsersCount: number | null = null;
+    let cursorCreatedAt: string | null = null;
+    let cursorId: string | null = null;
 
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data: userPage, error: usersError, count } = await supabase
+    for (;;) {
+      let usersQuery = supabase
         .from("users")
         .select(
           "id,username,display_name,bio,avatar_url,instagram_url,tiktok_url,created_at,is_makicos_member,selected_frame_key",
-          { count: from === 0 ? "exact" : undefined }
+          { count: totalUsersCount === null ? "exact" : undefined }
         )
         .order("created_at", { ascending: false })
-        .range(from, from + PAGE_SIZE - 1);
+        .order("id", { ascending: false })
+        .limit(PAGE_SIZE);
+
+      if (cursorCreatedAt !== null && cursorId !== null) {
+        // Lanjutkan tepat setelah baris terakhir halaman sebelumnya.
+        usersQuery = usersQuery.or(
+          `created_at.lt.${cursorCreatedAt},and(created_at.eq.${cursorCreatedAt},id.lt.${cursorId})`
+        );
+      }
+
+      const { data: userPage, error: usersError, count } = await usersQuery;
 
       if (usersError) {
         console.error("Admin users query error:", usersError);
         return json({ error: "Gagal mengambil daftar pengguna." }, 500);
       }
 
-      if (from === 0) totalUsersCount = count ?? null;
+      if (totalUsersCount === null) totalUsersCount = count ?? null;
 
       const page = userPage || [];
+      if (page.length === 0) break;
+
       users.push(...page);
 
-      // Gunakan total count sebagai acuan agar pagination tidak berhenti
-      // hanya karena ukuran halaman lebih kecil dari PAGE_SIZE.
-      if (page.length === 0) break;
-      if (totalUsersCount !== null) {
-        if (users.length >= totalUsersCount) break;
-        // Jika count tersedia, lanjutkan walaupun halaman parsial.
-        continue;
+      const lastUser = page[page.length - 1];
+      if (!lastUser?.created_at || lastUser.id === null || lastUser.id === undefined) {
+        console.error("Admin users pagination cursor invalid:", {
+          lastUserId: lastUser?.id ?? null,
+          lastUserCreatedAt: lastUser?.created_at ?? null,
+        });
+        break;
       }
+
+      cursorCreatedAt = String(lastUser.created_at);
+      cursorId = String(lastUser.id);
+
+      if (totalUsersCount !== null && users.length >= totalUsersCount) break;
       if (page.length < PAGE_SIZE) break;
     }
 
