@@ -10,8 +10,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const TALENT_FIELDS = "id,name,age,region,talent_type,role,is_active,created_at,updated_at";
-const PUBLIC_TALENT_FIELDS = "id,name,region,talent_type,role,created_at,updated_at";
+const TALENT_FIELDS = "id,name,age,region,talent_type,role,is_active,views_count,likes_count,created_at,updated_at";
+const PUBLIC_TALENT_FIELDS = "id,name,region,talent_type,role,views_count,likes_count,created_at,updated_at";
 const validText = (value: unknown, max: number) =>
   typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 
