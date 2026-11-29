@@ -1696,36 +1696,15 @@ const handleRentalImage = (file: File | null) => {
       setAdminUserSummaryError("");
       return;
     }
+    // Ambil sekali saat sesi Admin aktif; pembaruan berikutnya melalui tombol Refresh.
     void loadAdminUserSummary();
-    const refreshSummary = () => {
-      if (document.visibilityState === "visible") void loadAdminUserSummary();
-    };
-    const intervalId = window.setInterval(refreshSummary, 60_000);
-    window.addEventListener("focus", refreshSummary);
-    document.addEventListener("visibilitychange", refreshSummary);
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", refreshSummary);
-      document.removeEventListener("visibilitychange", refreshSummary);
-    };
   }, [currentRole, loadAdminUserSummary]);
 
   useEffect(() => {
     if (currentRole !== "admin" || adminTab !== "users") return;
 
+    // Muat daftar saat tab Pengguna pertama kali dibuka; pembaruan selanjutnya manual.
     void loadAdminUsers();
-
-    // Sinkronkan daftar pengguna secara berkala saat panel Pengguna terbuka.
-    const refreshUsers = () => {
-      if (document.visibilityState === "visible") void loadAdminUsers();
-    };
-    const intervalId = window.setInterval(refreshUsers, 60_000);
-    window.addEventListener("focus", refreshUsers);
-
-    return () => {
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", refreshUsers);
-    };
   }, [currentRole, adminTab, loadAdminUsers]);
 
   // Pintasan admin: Ctrl + Shift + A
@@ -5147,8 +5126,22 @@ const shareEvent = async (event: Event) => {
                   </div>
                   <div className="mt-3 overflow-hidden rounded-xl border border-red-100 bg-white dark:border-red-900/50 dark:bg-gray-900">
                     <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
-                      <h3 className="text-sm font-black text-gray-900 dark:text-white">Informasi Pengguna & Member</h3>
-                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Ringkasan dari sumber data pengguna yang sama.</p>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-black text-gray-900 dark:text-white">Informasi Pengguna & Member</h3>
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Ringkasan dari sumber data pengguna yang sama.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void loadAdminUserSummary()}
+                          disabled={adminUserSummaryLoading}
+                          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+                          aria-label="Refresh statistik pengguna"
+                        >
+                          <span aria-hidden="true" className={adminUserSummaryLoading ? "animate-spin" : ""}>↻</span>
+                          {adminUserSummaryLoading ? "Memuat..." : "Refresh"}
+                        </button>
+                      </div>
                     </div>
                     {adminUserSummaryLoading ? (
                       <p className="px-4 py-4 text-sm text-gray-500">Memuat data pengguna...</p>
@@ -7302,13 +7295,15 @@ accept="image/jpeg,image/png,image/webp"
                           </div>
                           <button
                             type="button"
-                            onClick={() => void loadAdminUsers()}
-                            disabled={adminUsersLoading}
+                            onClick={() => {
+                              void Promise.all([loadAdminUsers(), loadAdminUserSummary()]);
+                            }}
+                            disabled={adminUsersLoading || adminUserSummaryLoading}
                             className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
                             aria-label="Refresh data pengguna"
                           >
                             <span aria-hidden="true" className={adminUsersLoading ? "animate-spin" : ""}>↻</span>
-                            {adminUsersLoading ? "Memuat..." : "Refresh"}
+                            {adminUsersLoading || adminUserSummaryLoading ? "Memuat..." : "Refresh"}
                           </button>
                         </div>
                         <div className="flex flex-wrap gap-2 rounded-xl bg-gray-100 p-1 dark:bg-gray-950">
