@@ -2881,6 +2881,7 @@ if (!allowedImageTypes.includes(docFile.type)) {
       const refreshedResult = await refreshed.json();
       if (!refreshed.ok || !Array.isArray(refreshedResult.users)) throw new Error("Title berubah, tetapi daftar pengguna gagal diperbarui. Muat ulang panel admin.");
       setAdminUsers(refreshedResult.users);
+      void loadAdminUserSummary();
       const updated = refreshedResult.users.find((user: RegUser) => String(user.id) === String(target.id));
       if (updated) setSelectedAdminUser(updated);
       setToast(hasTitle ? "Top Supporter berhasil dicabut." : "Top Supporter berhasil diberikan.");
@@ -2902,6 +2903,7 @@ if (!allowedImageTypes.includes(docFile.type)) {
       setAdminUsers((prev) => prev.map((user) => String(user.id) === String(target.id) ? { ...user, ...updated } : user));
       setRegisteredUsers((prev) => prev.map((user) => String(user.id) === String(target.id) ? { ...user, ...updated } : user));
       setSelectedAdminUser((prev) => prev && String(prev.id) === String(target.id) ? { ...prev, ...updated } : prev);
+      void loadAdminUserSummary();
       setToast(result.is_makicos_member ? "Membership MAKICOS berhasil diberikan. Frame kartu profil member aktif." : "Membership dicabut. Frame kartu profil member dinonaktifkan; pilihan frame foto profil tetap.");
     } catch (error) { setToast(error instanceof Error ? error.message : "Gagal memperbarui membership."); }
     finally { setMembershipSaving(false); }
@@ -5154,11 +5156,6 @@ const shareEvent = async (event: Event) => {
                       <p className="px-4 py-4 text-sm text-red-600 dark:text-red-300">Data pengguna belum dapat dimuat: {adminUserSummaryError}</p>
                     ) : (
                       <>
-                      {false && (
-                        <p className="px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
-                          Data belum lengkap: API mengembalikan {adminUsersSync.totalReturned.toLocaleString("id-ID")} dari {adminUsersSync.totalInDatabase?.toLocaleString("id-ID") ?? "jumlah yang belum diketahui"} akun menurut hitungan database. Silakan refresh atau periksa log API.
-                        </p>
-                      )}
                       <table className="w-full text-sm">
                         <tbody>
                           <tr className="border-b border-gray-100 dark:border-gray-800">
