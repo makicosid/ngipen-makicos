@@ -1669,7 +1669,7 @@ const handleRentalImage = (file: File | null) => {
     const refreshUsers = () => {
       if (document.visibilityState === "visible") void loadAdminUsers();
     };
-    const intervalId = window.setInterval(refreshUsers, 30_000);
+    const intervalId = window.setInterval(refreshUsers, 60_000);
     window.addEventListener("focus", refreshUsers);
 
     return () => {
