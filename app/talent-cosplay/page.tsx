@@ -19,7 +19,7 @@ type Talent = {
   photos: Photo[];
   bookings: { date: string; status: string }[];
 };
-type AdminTalent = Talent & { age: number; is_active: boolean };
+type AdminTalent = Talent & { age: number; is_active: boolean; created_at?: string };
 type FormState = {
   id: string;
   name: string;
@@ -51,6 +51,14 @@ export default function TalentCosplayPage() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminTalents, setAdminTalents] = useState<AdminTalent[]>([]);
+  const [adminSearch, setAdminSearch] = useState("");
+  const [adminTypeFilter, setAdminTypeFilter] = useState("ALL");
+  const [adminStatusFilter, setAdminStatusFilter] = useState("ALL");
+  const [adminRegionFilter, setAdminRegionFilter] = useState("ALL");
+  const [adminSort, setAdminSort] = useState("NEWEST");
+  const [adminPage, setAdminPage] = useState(1);
+  const [adminPageSize, setAdminPageSize] = useState(10);
+  const [openBookingId, setOpenBookingId] = useState("");
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
@@ -380,6 +388,50 @@ export default function TalentCosplayPage() {
     await refresh();
   };
 
+  const adminRegions = useMemo(
+    () => Array.from(new Set(adminTalents.map((talent) => talent.region.trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "id")),
+    [adminTalents],
+  );
+  const adminFilteredTalents = useMemo(() => {
+    const keyword = adminSearch.trim().toLocaleLowerCase("id");
+    const result = adminTalents.filter((talent) => {
+      const matchesSearch = !keyword ||
+        [talent.name, talent.role, talent.region].some((value) => value.toLocaleLowerCase("id").includes(keyword));
+      const matchesType = adminTypeFilter === "ALL" || talent.talent_type === adminTypeFilter;
+      const matchesStatus = adminStatusFilter === "ALL" ||
+        (adminStatusFilter === "ACTIVE" ? talent.is_active : !talent.is_active);
+      const matchesRegion = adminRegionFilter === "ALL" || talent.region === adminRegionFilter;
+      return matchesSearch && matchesType && matchesStatus && matchesRegion;
+    });
+    return result.sort((a, b) => {
+      if (adminSort === "OLDEST") return (a.created_at || "").localeCompare(b.created_at || "");
+      if (adminSort === "AZ") return a.name.localeCompare(b.name, "id");
+      if (adminSort === "ZA") return b.name.localeCompare(a.name, "id");
+      return (b.created_at || "").localeCompare(a.created_at || "");
+    });
+  }, [adminTalents, adminSearch, adminTypeFilter, adminStatusFilter, adminRegionFilter, adminSort]);
+  const adminTotalPages = Math.max(1, Math.ceil(adminFilteredTalents.length / adminPageSize));
+  const adminPaginatedTalents = useMemo(
+    () => adminFilteredTalents.slice((adminPage - 1) * adminPageSize, adminPage * adminPageSize),
+    [adminFilteredTalents, adminPage, adminPageSize],
+  );
+  const adminStats = useMemo(() => ({
+    total: adminTalents.length,
+    active: adminTalents.filter((talent) => talent.is_active).length,
+    hidden: adminTalents.filter((talent) => !talent.is_active).length,
+    cosplay: adminTalents.filter((talent) => talent.talent_type === "COSPLAY").length,
+    event: adminTalents.filter((talent) => talent.talent_type === "EVENT").length,
+  }), [adminTalents]);
+
+  useEffect(() => {
+    setAdminPage(1);
+  }, [adminSearch, adminTypeFilter, adminStatusFilter, adminRegionFilter, adminSort, adminPageSize]);
+
+  useEffect(() => {
+    if (adminPage > adminTotalPages) setAdminPage(adminTotalPages);
+  }, [adminPage, adminTotalPages]);
+
   const selectedBookings = selected?.bookings || [];
   const monthStart = new Date(month.getFullYear(), month.getMonth(), 1);
   const firstWeekday = (monthStart.getDay() + 6) % 7;
@@ -561,25 +613,140 @@ export default function TalentCosplayPage() {
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-7">
           <div className="mb-6"><p className="text-xs font-black tracking-[.2em] text-red-600">ADMIN WORKSPACE</p><h2 className="mt-2 text-2xl font-black">Manajemen Talent</h2><p className="mt-1 text-sm text-gray-500">Tambah profil, kelola galeri foto, dan atur tanggal booking.</p></div>
           {!form.id && renderTalentForm()}
-          <div className="mt-8 space-y-4">
-            {adminTalents.map((talent) => <div key={talent.id} className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><p className="font-black">{talent.name} <span className="text-xs font-normal text-gray-500">· {talent.age} tahun · {talent.region}</span></p><p className="mt-1 text-xs text-red-600">{talent.talent_type} · {talent.role} · {talent.is_active ? "Aktif" : "Disembunyikan"}</p></div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" aria-expanded={form.id === talent.id} onClick={() => { if (form.id === talent.id) { setForm(emptyForm); setSelectedPhotoFiles([]); } else { setForm({ id: talent.id, name: talent.name, age: String(talent.age), region: talent.region, talent_type: talent.talent_type, role: talent.role, is_active: talent.is_active }); setSelectedPhotoFiles([]); setNotice(""); } }} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold dark:border-gray-700">Edit</button>
-                  <button type="button" onClick={() => void toggleTalentActive(talent)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${talent.is_active ? "border-amber-200 text-amber-700" : "border-green-200 text-green-700"}`}>{talent.is_active ? "OFF · Sembunyikan" : "ON · Tampilkan"}</button>
-                  <button type="button" onClick={() => void deleteTalent(talent.id)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-600">Hapus</button>
+          <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            {[
+              { label: "Total Talent", value: adminStats.total, detail: "Semua profil" },
+              { label: "Aktif", value: adminStats.active, detail: "Tampil di katalog" },
+              { label: "Disembunyikan", value: adminStats.hidden, detail: "Tidak tampil publik" },
+              { label: "Cosplay", value: adminStats.cosplay, detail: "Kategori talent" },
+              { label: "Event", value: adminStats.event, detail: "Kategori talent" },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-950">
+                <p className="text-xs font-semibold text-gray-500">{stat.label}</p>
+                <p className="mt-2 text-2xl font-black tabular-nums">{stat.value}</p>
+                <p className="mt-1 text-[10px] text-gray-500">{stat.detail}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-7 rounded-2xl border border-gray-200 bg-gray-50/70 p-3 dark:border-gray-800 dark:bg-gray-950/50 sm:p-4">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_repeat(4,minmax(130px,1fr))_auto]">
+              <input
+                value={adminSearch}
+                onChange={(event) => setAdminSearch(event.target.value)}
+                placeholder="Cari nama, role, atau wilayah..."
+                aria-label="Cari talent admin"
+                className="min-w-0 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-red-500 dark:border-gray-700 dark:bg-gray-900"
+              />
+              <select value={adminTypeFilter} onChange={(event) => setAdminTypeFilter(event.target.value)} aria-label="Filter kategori" className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="ALL">Semua kategori</option><option value="COSPLAY">Cosplay</option><option value="EVENT">Event</option>
+              </select>
+              <select value={adminStatusFilter} onChange={(event) => setAdminStatusFilter(event.target.value)} aria-label="Filter status" className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="ALL">Semua status</option><option value="ACTIVE">Aktif</option><option value="HIDDEN">Disembunyikan</option>
+              </select>
+              <select value={adminRegionFilter} onChange={(event) => setAdminRegionFilter(event.target.value)} aria-label="Filter wilayah" className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="ALL">Semua wilayah</option>{adminRegions.map((region) => <option key={region} value={region}>{region}</option>)}
+              </select>
+              <select value={adminSort} onChange={(event) => setAdminSort(event.target.value)} aria-label="Urutkan talent" className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm dark:border-gray-700 dark:bg-gray-900">
+                <option value="NEWEST">Terbaru</option><option value="OLDEST">Terlama</option><option value="AZ">Nama A–Z</option><option value="ZA">Nama Z–A</option>
+              </select>
+              <button type="button" onClick={() => { setAdminSearch(""); setAdminTypeFilter("ALL"); setAdminStatusFilter("ALL"); setAdminRegionFilter("ALL"); setAdminSort("NEWEST"); setAdminPage(1); }} className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs font-bold text-gray-600 hover:border-red-300 hover:text-red-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+                Reset Filter
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-gray-500">
+              Menampilkan {adminFilteredTalents.length ? (adminPage - 1) * adminPageSize + 1 : 0}–{Math.min(adminPage * adminPageSize, adminFilteredTalents.length)} dari {adminFilteredTalents.length} talent
+              {adminFilteredTalents.length !== adminTalents.length ? ` (dari total ${adminTalents.length})` : ""}
+            </p>
+            <label className="flex items-center gap-2 text-xs font-semibold text-gray-500">
+              Per halaman
+              <select value={adminPageSize} onChange={(event) => setAdminPageSize(Number(event.target.value))} className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white">
+                <option value={10}>10</option><option value={20}>20</option><option value={50}>50</option>
+              </select>
+            </label>
+          </div>
+
+          {adminTalents.length === 0 ? (
+            <div className="mt-5 rounded-2xl border border-dashed border-gray-300 px-5 py-12 text-center dark:border-gray-700">
+              <p className="font-bold">Belum ada data talent.</p><p className="mt-1 text-sm text-gray-500">Tambahkan talent melalui formulir di atas.</p>
+            </div>
+          ) : adminFilteredTalents.length === 0 ? (
+            <div className="mt-5 rounded-2xl border border-dashed border-gray-300 px-5 py-12 text-center dark:border-gray-700">
+              <p className="font-bold">Talent tidak ditemukan.</p><p className="mt-1 text-sm text-gray-500">Coba ubah kata kunci atau filter yang digunakan.</p>
+              <button type="button" onClick={() => { setAdminSearch(""); setAdminTypeFilter("ALL"); setAdminStatusFilter("ALL"); setAdminRegionFilter("ALL"); setAdminSort("NEWEST"); }} className="mt-3 text-xs font-bold text-red-600">Reset pencarian</button>
+            </div>
+          ) : (
+            <>
+              <div className="mt-4 hidden overflow-visible rounded-2xl border border-gray-200 dark:border-gray-800 md:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="bg-gray-50 text-[11px] uppercase tracking-wider text-gray-500 dark:bg-gray-950">
+                      <tr><th className="px-4 py-3">Talent</th><th className="px-4 py-3">Kategori / Role</th><th className="px-4 py-3">Foto</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Aksi</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {adminPaginatedTalents.map((talent) => (
+                        <>
+                          <tr key={talent.id} className="bg-white dark:bg-gray-900">
+                            <td className="px-4 py-4"><p className="font-bold">{talent.name}</p><p className="mt-1 text-xs text-gray-500">{talent.age} tahun · {talent.region}</p></td>
+                            <td className="px-4 py-4"><p className="text-xs font-bold">{talent.talent_type}</p><p className="mt-1 text-xs text-gray-500">{talent.role}</p></td>
+                            <td className="px-4 py-4 text-xs text-gray-500">{talent.photos.length} / 4 foto</td>
+                            <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${talent.is_active ? "bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"}`}>{talent.is_active ? "Aktif" : "Disembunyikan"}</span></td>
+                            <td className="px-4 py-4 text-right">
+                              <details className="relative inline-block text-left">
+                                <summary className="cursor-pointer list-none rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold hover:border-red-300 dark:border-gray-700">⋯ Aksi</summary>
+                                <div className="absolute right-0 z-20 mt-2 w-48 rounded-xl border border-gray-200 bg-white p-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                                  <button type="button" onClick={() => { setForm({ id: talent.id, name: talent.name, age: String(talent.age), region: talent.region, talent_type: talent.talent_type, role: talent.role, is_active: talent.is_active }); setSelectedPhotoFiles([]); setNotice(""); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">Edit Data & Foto</button>
+                                  <button type="button" onClick={() => setOpenBookingId((current) => current === talent.id ? "" : talent.id)} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">Kelola Booking</button>
+                                  <button type="button" onClick={() => void toggleTalentActive(talent)} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">{talent.is_active ? "Sembunyikan Talent" : "Aktifkan Talent"}</button>
+                                  <button type="button" onClick={() => void deleteTalent(talent.id)} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">Hapus Talent</button>
+                                </div>
+                              </details>
+                            </td>
+                          </tr>
+                          {form.id === talent.id && <tr key={talent.id + "-edit"}><td colSpan={5} className="bg-red-50/40 px-4 py-5 dark:bg-red-950/10"><div className="mb-3 flex items-center justify-between"><p className="text-sm font-black">Edit Talent · {talent.name}</p><button type="button" onClick={() => { setForm(emptyForm); setSelectedPhotoFiles([]); }} className="text-xs font-bold text-gray-500">Tutup ×</button></div>{renderTalentForm()}</td></tr>}
+                          {openBookingId === talent.id && <tr key={talent.id + "-booking"}><td colSpan={5} className="bg-gray-50 px-4 py-4 dark:bg-gray-950"><div className="grid gap-3 sm:grid-cols-[1fr_auto]"><div><p className="text-xs font-black">Kalender Booking · {talent.name}</p><p className="mt-1 text-xs text-gray-500">Tanggal merah adalah tanggal yang sudah dipesan.</p></div><div className="flex gap-2"><input type="date" min={today} value={bookingDate} onChange={(event) => setBookingDate(event.target.value)} className="min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-gray-900"/><button type="button" disabled={!bookingDate} onClick={() => void setBooked(talent.id, bookingDate, true)} className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-gray-900">Tandai Booked</button></div></div><div className="mt-3 flex flex-wrap gap-2">{talent.bookings.map((booking) => <button key={booking.date} type="button" onClick={() => void setBooked(talent.id, booking.date, false)} title="Klik untuk mengembalikan tanggal menjadi tersedia" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">{booking.date} · Booked ×</button>)}</div></td></tr>}
+                        </>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-              {form.id === talent.id && (
-                <div className="mt-4 border-t border-gray-100 pt-4 dark:border-gray-800">
-                  {renderTalentForm()}
-                </div>
-              )}
-              <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_auto]"><input type="date" min={today} value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} className="rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm dark:border-gray-700" /><button disabled={!bookingDate} onClick={() => void setBooked(talent.id, bookingDate, true)} className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-gray-900">Tandai Booked</button></div>
-              <div className="mt-3 flex flex-wrap gap-2">{talent.bookings.map((booking) => <button key={booking.date} onClick={() => void setBooked(talent.id, booking.date, false)} title="Klik untuk mengembalikan tanggal menjadi tersedia" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">{booking.date} · Booked ×</button>)}</div>
-            </div>)}
-            {!adminTalents.length && <p className="py-8 text-center text-sm text-gray-500">Belum ada data talent.</p>}
+
+              <div className="mt-4 space-y-3 md:hidden">
+                {adminPaginatedTalents.map((talent) => (
+                  <article key={talent.id} className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gray-100 text-lg font-black text-red-600 dark:bg-gray-800">{talent.photos[0]?.thumbnail_url ? <img src={talent.photos[0].thumbnail_url} alt="" className="h-full w-full object-cover"/> : talent.name.slice(0,1).toUpperCase()}</div>
+                      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-black">{talent.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${talent.is_active ? "bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"}`}>{talent.is_active ? "Aktif" : "Hidden"}</span></div><p className="mt-1 truncate text-xs text-gray-500">{talent.role} · {talent.region}</p><p className="mt-1 text-[10px] text-gray-400">{talent.talent_type} · {talent.age} tahun · {talent.photos.length}/4 foto</p></div>
+                      <details className="relative shrink-0">
+                        <summary aria-label={`Aksi untuk ${talent.name}`} className="cursor-pointer list-none rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">⋯</summary>
+                        <div className="absolute right-0 z-20 mt-2 w-48 rounded-xl border border-gray-200 bg-white p-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                          <button type="button" onClick={() => { setForm({ id: talent.id, name: talent.name, age: String(talent.age), region: talent.region, talent_type: talent.talent_type, role: talent.role, is_active: talent.is_active }); setSelectedPhotoFiles([]); setNotice(""); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">Edit Data & Foto</button>
+                          <button type="button" onClick={() => setOpenBookingId((current) => current === talent.id ? "" : talent.id)} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">Kelola Booking</button>
+                          <button type="button" onClick={() => void toggleTalentActive(talent)} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-800">{talent.is_active ? "Sembunyikan" : "Aktifkan"}</button>
+                          <button type="button" onClick={() => void deleteTalent(talent.id)} className="block w-full rounded-lg px-3 py-2 text-left text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">Hapus Talent</button>
+                        </div>
+                      </details>
+                    </div>
+                    {form.id === talent.id && <div className="mt-4 border-t border-gray-100 pt-4 dark:border-gray-800"><div className="mb-3 flex items-center justify-between"><p className="text-sm font-black">Edit Data & Foto</p><button type="button" onClick={() => { setForm(emptyForm); setSelectedPhotoFiles([]); }} className="text-xs font-bold text-gray-500">Tutup ×</button></div>{renderTalentForm()}</div>}
+                    {openBookingId === talent.id && <div className="mt-4 border-t border-gray-100 pt-4 dark:border-gray-800"><p className="mb-3 text-xs font-black">Kelola Booking</p><div className="grid gap-2 sm:grid-cols-[1fr_auto]"><input type="date" min={today} value={bookingDate} onChange={(event) => setBookingDate(event.target.value)} className="min-w-0 rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm dark:border-gray-700"/><button type="button" disabled={!bookingDate} onClick={() => void setBooked(talent.id, bookingDate, true)} className="rounded-lg bg-gray-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40 dark:bg-white dark:text-gray-900">Tandai Booked</button></div><div className="mt-3 flex flex-wrap gap-2">{talent.bookings.map((booking) => <button key={booking.date} type="button" onClick={() => void setBooked(talent.id, booking.date, false)} title="Klik untuk mengembalikan tanggal menjadi tersedia" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">{booking.date} · Booked ×</button>)}</div></div>}
+                  </article>
+                ))}
+              </div>
+
+              <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-gray-100 pt-5 dark:border-gray-800 sm:flex-row">
+                <p className="text-xs text-gray-500">Halaman {adminPage} dari {adminTotalPages}</p>
+                <nav aria-label="Navigasi halaman manajemen talent" className="flex flex-wrap items-center justify-center gap-1.5">
+                  <button type="button" disabled={adminPage === 1} onClick={() => setAdminPage((page) => Math.max(1, page - 1))} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold disabled:opacity-40 dark:border-gray-700">‹ Sebelumnya</button>
+                  {Array.from({ length: adminTotalPages }, (_, index) => index + 1).map((page) => <button key={page} type="button" aria-current={adminPage === page ? "page" : undefined} onClick={() => setAdminPage(page)} className={`min-w-9 rounded-lg px-3 py-2 text-xs font-black ${adminPage === page ? "bg-red-600 text-white" : "border border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300"}`}>{page}</button>)}
+                  <button type="button" disabled={adminPage === adminTotalPages} onClick={() => setAdminPage((page) => Math.min(adminTotalPages, page + 1))} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold disabled:opacity-40 dark:border-gray-700">Berikutnya ›</button>
+                </nav>
+              </div>
+            </>
+          )}
           </div>
         </div>
       </section>}
