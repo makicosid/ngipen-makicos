@@ -148,7 +148,7 @@ export async function GET(request: NextRequest) {
     for (;;) {
       // Filter cursor dibuat langsung di query agar tipe builder Supabase
       // tetap terinferensi dan tidak berubah melalui assignment ulang.
-      const cursorFilter =
+      const cursorFilter: string =
         cursorCreatedAt !== null && cursorId !== null
           ? `created_at.lt.${cursorCreatedAt},and(created_at.eq.${cursorCreatedAt},id.lt.${cursorId})`
           : "id.not.is.null";
