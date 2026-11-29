@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createClient } from "@supabase/supabase-js";
 
 type Photo = {
   id: string;
@@ -18,6 +19,8 @@ type Talent = {
   role: string;
   photos: Photo[];
   bookings: { date: string; status: string }[];
+  views_count: number;
+  likes_count: number;
 };
 type AdminTalent = Talent & { age: number; is_active: boolean; created_at?: string };
 type FormState = {
@@ -48,6 +51,9 @@ export default function TalentCosplayPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const TALENTS_PER_PAGE = 8;
   const [selected, setSelected] = useState<Talent | null>(null);
+  const [selectedLiked, setSelectedLiked] = useState(false);
+  const [canLikeSelected, setCanLikeSelected] = useState(false);
+  const [likeSaving, setLikeSaving] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminTalents, setAdminTalents] = useState<AdminTalent[]>([]);
@@ -188,12 +194,102 @@ export default function TalentCosplayPage() {
       if (!response.ok || !Array.isArray(result.talents) || !result.talents[0]) {
         throw new Error(result.error || "Gagal memuat foto talent.");
       }
-      setSelected(result.talents[0] as Talent);
+      const detailTalent = result.talents[0] as Talent;
+      let liked = false;
+      let canLike = false;
+      try {
+        const engagementResponse = await fetch("/api/talents/engagement", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "view", talent_id: talent.id }),
+        });
+        const engagement = await engagementResponse.json();
+        if (engagementResponse.ok) {
+          liked = engagement.liked === true;
+          canLike = engagement.canLike === true;
+          if (typeof engagement.views_count === "number") {
+            detailTalent.views_count = engagement.views_count;
+          }
+          if (typeof engagement.likes_count === "number") {
+            detailTalent.likes_count = engagement.likes_count;
+          }
+          if (engagement.recorded === true) {
+            setTalents((current) => current.map((item) => item.id === talent.id
+              ? { ...item, views_count: detailTalent.views_count }
+              : item));
+          }
+        }
+      } catch {
+        // Profile details remain available if the engagement endpoint is temporarily unavailable.
+      }
+      setSelectedLiked(liked);
+      setCanLikeSelected(canLike);
+      setSelected(detailTalent);
       setMonth(new Date());
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Gagal memuat detail talent.");
     }
   };
+
+  const toggleSelectedLike = async () => {
+    if (!selected || !canLikeSelected || likeSaving) return;
+    const nextLiked = !selectedLiked;
+    setLikeSaving(true);
+    try {
+      const response = await fetch("/api/talents/engagement", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "like", talent_id: selected.id, liked: nextLiked }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Gagal memperbarui like.");
+      setSelectedLiked(result.liked === true);
+      if (typeof result.likes_count === "number") {
+        setSelected((current) => current ? { ...current, likes_count: result.likes_count } : current);
+        setTalents((current) => current.map((item) => item.id === selected.id
+          ? { ...item, likes_count: result.likes_count }
+          : item));
+        setAdminTalents((current) => current.map((item) => item.id === selected.id
+          ? { ...item, likes_count: result.likes_count }
+          : item));
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Gagal memperbarui like.");
+    } finally {
+      setLikeSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selected?.id) return;
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseAnonKey) return;
+
+    const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const channel = supabase.channel("talent-likes:" + selected.id, {
+      config: { broadcast: { self: false } },
+    });
+    channel.on("broadcast", { event: "likes_count_updated" }, (message) => {
+      const payload = message.payload as { talent_id?: string; likes_count?: number };
+      if (payload.talent_id !== selected.id || typeof payload.likes_count !== "number") return;
+      setSelected((current) => current?.id === selected.id
+        ? { ...current, likes_count: payload.likes_count as number }
+        : current);
+      setTalents((current) => current.map((item) => item.id === selected.id
+        ? { ...item, likes_count: payload.likes_count as number }
+        : item));
+      setAdminTalents((current) => current.map((item) => item.id === selected.id
+        ? { ...item, likes_count: payload.likes_count as number }
+        : item));
+    }).subscribe();
+
+    return () => { void supabase.removeChannel(channel); };
+  }, [selected?.id]);
 
   const refresh = async () => {
     await loadCatalog();
@@ -417,6 +513,8 @@ export default function TalentCosplayPage() {
     [adminFilteredTalents, adminPage, adminPageSize],
   );
   const adminStats = useMemo(() => ({
+    totalViews: adminTalents.reduce((sum, talent) => sum + (talent.views_count || 0), 0),
+    totalLikes: adminTalents.reduce((sum, talent) => sum + (talent.likes_count || 0), 0),
     total: adminTalents.length,
     active: adminTalents.filter((talent) => talent.is_active).length,
     hidden: adminTalents.filter((talent) => !talent.is_active).length,
@@ -583,12 +681,12 @@ export default function TalentCosplayPage() {
                       <h3 className="line-clamp-2 min-h-10 pr-1 text-sm font-bold md:text-base">{talent.name}</h3>
                       <p className="mt-1 line-clamp-2 text-xs font-semibold text-red-600">{talent.role}</p>
                       <p className="mt-2 truncate text-xs text-gray-500 dark:text-gray-400">⌖ {talent.region}</p>
-                      <img src="/mascots/kitsune-chan-head.png" alt="" aria-hidden="true" className="ngipen-fox-sticker pointer-events-none absolute bottom-1 right-2 h-10 w-10 object-contain drop-shadow-sm md:h-12 md:w-12" />
+                      <div className="mt-3 flex items-center gap-3 text-[10px] font-semibold text-gray-500"><span aria-label="Views">◉ {Number(talent.views_count || 0).toLocaleString("id-ID")}</span><span aria-label="Likes">♥ {Number(talent.likes_count || 0).toLocaleString("id-ID")}</span></div><img src="/mascots/kitsune-chan-head.png" alt="" aria-hidden="true" className="ngipen-fox-sticker pointer-events-none absolute bottom-1 right-2 h-10 w-10 object-contain drop-shadow-sm md:h-12 md:w-12" />
                     </div>
                   </button>
                   <div className="flex items-center justify-between border-t border-red-100 bg-gradient-to-r from-white via-red-50/40 to-white px-3 py-2 dark:border-red-950 dark:from-gray-900 dark:via-red-950/20 dark:to-gray-900">
                     <span className="text-[10px] font-semibold text-gray-500 md:text-xs">{talent.talent_type === "COSPLAY" ? "COSPLAY TALENT" : "EVENT TALENT"}</span>
-                    <button type="button" onClick={() => { setSelected(talent); setMonth(new Date()); }} className="text-xs font-bold text-red-600">Detail ↗</button>
+                    <button type="button" onClick={() => { void openTalentDetail(talent); }} className="text-xs font-bold text-red-600">Detail ↗</button>
                   </div>
                 </article>;
               })}
@@ -613,13 +711,15 @@ export default function TalentCosplayPage() {
         <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-7">
           <div className="mb-6"><p className="text-xs font-black tracking-[.2em] text-red-600">ADMIN WORKSPACE</p><h2 className="mt-2 text-2xl font-black">Manajemen Talent</h2><p className="mt-1 text-sm text-gray-500">Tambah profil, kelola galeri foto, dan atur tanggal booking.</p></div>
           {!form.id && renderTalentForm()}
-          <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
             {[
               { label: "Total Talent", value: adminStats.total, detail: "Semua profil" },
               { label: "Aktif", value: adminStats.active, detail: "Tampil di katalog" },
               { label: "Disembunyikan", value: adminStats.hidden, detail: "Tidak tampil publik" },
               { label: "Cosplay", value: adminStats.cosplay, detail: "Kategori talent" },
               { label: "Event", value: adminStats.event, detail: "Kategori talent" },
+              { label: "Total Views", value: adminStats.totalViews.toLocaleString("id-ID"), detail: "Kunjungan profil" },
+              { label: "Total Likes", value: adminStats.totalLikes.toLocaleString("id-ID"), detail: "Like dari user" },
             ].map((stat) => (
               <div key={stat.label} className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-950">
                 <p className="text-xs font-semibold text-gray-500">{stat.label}</p>
@@ -692,7 +792,7 @@ export default function TalentCosplayPage() {
                           <tr key={talent.id} className="bg-white dark:bg-gray-900">
                             <td className="px-4 py-4"><p className="font-bold">{talent.name}</p><p className="mt-1 text-xs text-gray-500">{talent.age} tahun · {talent.region}</p></td>
                             <td className="px-4 py-4"><p className="text-xs font-bold">{talent.talent_type}</p><p className="mt-1 text-xs text-gray-500">{talent.role}</p></td>
-                            <td className="px-4 py-4 text-xs text-gray-500">{talent.photos.length} / 4 foto</td>
+                            <td className="px-4 py-4 text-xs text-gray-500"><p>{talent.photos.length} / 4 foto</p><p className="mt-1">◉ {Number(talent.views_count || 0).toLocaleString("id-ID")} · ♥ {Number(talent.likes_count || 0).toLocaleString("id-ID")}</p></td>
                             <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${talent.is_active ? "bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"}`}>{talent.is_active ? "Aktif" : "Disembunyikan"}</span></td>
                             <td className="px-4 py-4 text-right">
                               <details className="relative inline-block text-left">
@@ -720,7 +820,7 @@ export default function TalentCosplayPage() {
                   <article key={talent.id} className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                     <div className="flex items-start gap-3">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gray-100 text-lg font-black text-red-600 dark:bg-gray-800">{talent.photos[0]?.thumbnail_url ? <img src={talent.photos[0].thumbnail_url} alt="" className="h-full w-full object-cover"/> : talent.name.slice(0,1).toUpperCase()}</div>
-                      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-black">{talent.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${talent.is_active ? "bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"}`}>{talent.is_active ? "Aktif" : "Hidden"}</span></div><p className="mt-1 truncate text-xs text-gray-500">{talent.role} · {talent.region}</p><p className="mt-1 text-[10px] text-gray-400">{talent.talent_type} · {talent.age} tahun · {talent.photos.length}/4 foto</p></div>
+                      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-black">{talent.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${talent.is_active ? "bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300" : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"}`}>{talent.is_active ? "Aktif" : "Hidden"}</span></div><p className="mt-1 truncate text-xs text-gray-500">{talent.role} · {talent.region}</p><p className="mt-1 text-[10px] text-gray-400">{talent.talent_type} · {talent.age} tahun · {talent.photos.length}/4 foto</p><p className="mt-1 text-[10px] font-semibold text-gray-500">◉ {Number(talent.views_count || 0).toLocaleString("id-ID")} · ♥ {Number(talent.likes_count || 0).toLocaleString("id-ID")}</p></div>
                       <details className="relative shrink-0">
                         <summary aria-label={`Aksi untuk ${talent.name}`} className="cursor-pointer list-none rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">⋯</summary>
                         <div className="absolute right-0 z-20 mt-2 w-48 rounded-xl border border-gray-200 bg-white p-1 shadow-xl dark:border-gray-700 dark:bg-gray-900">
@@ -753,6 +853,7 @@ export default function TalentCosplayPage() {
       {selected && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-5" onClick={() => setSelected(null)}>
         <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-gray-950 sm:rounded-3xl sm:p-7" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black tracking-[.2em] text-red-600">TALENT PROFILE</p><h2 className="mt-2 text-2xl font-black">{selected.name}</h2><p className="mt-1 text-sm text-gray-500">{selected.role} · {selected.region}</p></div><button onClick={() => setSelected(null)} className="rounded-full border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">✕</button></div>
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl bg-gray-50 px-4 py-3 text-sm dark:bg-gray-900"><span>◉ <strong>{Number(selected.views_count || 0).toLocaleString("id-ID")}</strong> views</span><span>♥ <strong>{Number(selected.likes_count || 0).toLocaleString("id-ID")}</strong> likes</span><button type="button" disabled={!canLikeSelected || likeSaving} onClick={() => void toggleSelectedLike()} className={`ml-auto rounded-full px-4 py-2 text-xs font-black ${selectedLiked ? "bg-red-600 text-white" : "border border-red-200 text-red-600 dark:border-red-900"} disabled:cursor-not-allowed disabled:opacity-50`}>{likeSaving ? "Memproses..." : selectedLiked ? "♥ Disukai" : "♡ Like"}</button>{!canLikeSelected && <span className="w-full text-[11px] text-gray-500">Login sebagai User untuk memberi like. Admin tidak dihitung.</span>}</div>
           <div className="mt-6 grid gap-3 grid-cols-2 sm:grid-cols-4">{selected.photos.map((photo) => <div key={photo.id} onContextMenu={(event) => event.preventDefault()} style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }} className="aspect-[4/5] overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800 select-none">{photo.preview_url && <img src={photo.preview_url} alt={selected.name} draggable={false} onDragStart={(event) => event.preventDefault()} className="h-full w-full select-none object-cover" />}</div>)}</div>
           <div className="mt-7 rounded-2xl border border-gray-200 p-4 dark:border-gray-800">
             <div className="flex items-center justify-between gap-3"><div><h3 className="font-black">Kalender Ketersediaan</h3><p className="mt-1 text-xs text-gray-500">Tanggal merah menandakan talent sudah booked.</p></div><div className="flex gap-2"><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">‹</button><button onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded-lg border px-3 py-1 dark:border-gray-700">›</button></div></div>
