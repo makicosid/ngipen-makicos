@@ -1173,6 +1173,42 @@ useEffect(() => {
   load();
   return () => { cancelled = true; };
 }, [currentRole]);
+
+  // Fetch statistik di latar belakang tanpa reload halaman.
+  const refreshAdminEventStats = async () => {
+    if (currentRole !== "admin") return;
+    try {
+      const response = await fetch("/api/admin/event-location-stats", { method: "GET", credentials: "include", cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || "Gagal memperbarui statistik event.");
+      setEventLocationStats(result);
+      setEventLocationStatsError("");
+    } catch (error) {
+      console.error("Gagal memperbarui statistik event:", error);
+      setEventLocationStatsError(error instanceof Error ? error.message : "Gagal memperbarui statistik event.");
+    }
+  };
+
+  const renderLocationDistributionDonut = (title: string, subtitle: string, items: Array<{ label: string; value: number }>) => {
+    const sortedItems = items.filter((item) => item.value > 0).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "id"));
+    const total = sortedItems.reduce((sum, item) => sum + item.value, 0);
+    const palette = ["#B91C1C", "#F87171", "#D97706", "#16A34A", "#0D9488", "#2563EB", "#7C3AED", "#DB2777", "#64748B", "#A16207", "#0891B2", "#65A30D"];
+    let offset = 0;
+    const gradient = total > 0 ? sortedItems.map((item, index) => { const start = offset; offset += (item.value / total) * 100; return `${palette[index % palette.length]} ${start}% ${offset}%`; }).join(", ") : "#E5E7EB 0% 100%";
+    return (
+      <div className="rounded-xl border border-gray-100 p-3 dark:border-gray-800 sm:p-4">
+        <div className="mb-3"><h4 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h4><p className="text-[11px] text-gray-500">{subtitle}</p></div>
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+          <div className="relative h-40 w-40 shrink-0 rounded-full" style={{ background: `conic-gradient(${gradient})` }}><div className="absolute inset-7 flex flex-col items-center justify-center rounded-full bg-white dark:bg-gray-900"><strong className="text-2xl font-black tabular-nums text-gray-900 dark:text-white">{total.toLocaleString("id-ID")}</strong><span className="text-[10px] text-gray-500">Total event</span></div></div>
+          <div className="grid max-h-48 w-full grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto pr-1 sm:grid-cols-2">
+            {sortedItems.map((item, index) => <div key={item.label} className="flex min-w-0 items-start gap-2"><span className="mt-1 h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: palette[index % palette.length] }} /><div className="min-w-0"><p className="truncate text-xs font-semibold text-gray-700 dark:text-gray-200" title={item.label}>{item.label}</p><p className="text-xs font-black tabular-nums text-gray-900 dark:text-white">{item.value.toLocaleString("id-ID")} <span className="font-normal text-gray-500">{total ? `· ${((item.value / total) * 100).toFixed(1)}%` : ""}</span></p></div></div>)}
+            {sortedItems.length === 0 && <p className="text-xs text-gray-500">Belum ada data lokasi.</p>}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const resetRentalForm = () => {
   setRentalName("");
   setRentalRegion("");
