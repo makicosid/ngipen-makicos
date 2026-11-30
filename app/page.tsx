@@ -38,6 +38,8 @@ interface Event {
   slug: string;
   description: string;
   poster_url: string;
+  poster_thumbnail_url?: string | null;
+  poster_optimized_url?: string | null;
   categories: Category[];
   province: string;
   city: string;
@@ -5027,8 +5029,8 @@ const shareEvent = async (event: Event) => {
       <div className="relative w-full overflow-hidden bg-gray-100 dark:bg-gray-800 md:flex md:h-[250px] md:items-center md:justify-center">
         {event.poster_url ? (
           <>
-            <img src={event.poster_url} alt="" aria-hidden="true" className="absolute inset-0 hidden h-full w-full scale-110 object-cover opacity-45 blur-md md:block" />
-            <img src={event.poster_url} alt={`Poster ${event.title}`} loading="lazy" className="relative block h-auto max-h-[420px] w-full object-contain md:max-h-[230px] md:w-auto md:max-w-full" />
+            <img src={event.poster_thumbnail_url || event.poster_url} alt="" aria-hidden="true" className="absolute inset-0 hidden h-full w-full scale-110 object-cover opacity-45 blur-md md:block" />
+            <img src={event.poster_thumbnail_url || event.poster_url} alt={`Poster ${event.title}`} loading="lazy" className="relative block h-auto max-h-[420px] w-full object-contain md:max-h-[230px] md:w-auto md:max-w-full" />
           </>
         ) : (
           <div className="flex h-48 items-center justify-center text-sm text-gray-500 md:h-full">Poster tidak tersedia</div>
@@ -5643,7 +5645,7 @@ const shareEvent = async (event: Event) => {
                                       return (
                                         <button key={event.id} type="button" onClick={() => void openEvent(event)} className="group min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-red-500 dark:border-gray-800 dark:bg-gray-900">
                                           <div className="aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800">
-                                            {event.poster_url ? <img src={event.poster_url} alt={`Poster ${event.title}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" /> : <div className="flex h-full items-center justify-center text-xs text-gray-400"><span>Poster tidak tersedia</span></div>}
+                                            {event.poster_url ? <img src={event.poster_thumbnail_url || event.poster_url} alt={`Poster ${event.title}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]" /> : <div className="flex h-full items-center justify-center text-xs text-gray-400"><span>Poster tidak tersedia</span></div>}
                                           </div>
                                           <div className="space-y-1.5 p-2">
                                             <p className="line-clamp-2 min-h-8 text-xs font-bold text-gray-900 dark:text-white">{event.title}</p>
@@ -6381,7 +6383,7 @@ const shareEvent = async (event: Event) => {
                 <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
                   {selectedEvent.poster_url ? (
                     <img
-                      src={selectedEvent.poster_url}
+                      src={selectedEvent.poster_optimized_url || selectedEvent.poster_url}
                       alt={`Poster ${selectedEvent.title}`}
                       className="max-h-[780px] w-full object-contain"
                     />
