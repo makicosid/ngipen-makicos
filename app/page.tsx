@@ -6170,7 +6170,7 @@ const shareEvent = async (event: Event) => {
                 <div className="max-h-[620px] space-y-2 overflow-y-auto pr-1">
                   {savedEvents.map((event) => (
                     <article key={event.id} className="flex items-center gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
-                      <img src={event.poster_url} alt="" className="h-16 w-12 shrink-0 rounded-lg bg-gray-100 object-cover" />
+                      <img src={event.poster_thumbnail_url || event.poster_url} alt="" className="h-16 w-12 shrink-0 rounded-lg bg-gray-100 object-cover" />
                       <button type="button" onClick={() => { void openEvent(event, "saved-calendar"); }} className="min-w-0 flex-1 text-left">
                         <span className="block line-clamp-2 text-sm font-bold">{event.title}</span>
                         <span className="mt-1 block text-xs text-gray-500">{formatEventDate(event.start_date,event.end_date)}</span>
@@ -7467,7 +7467,7 @@ accept="image/jpeg,image/png,image/webp"
                                   <input aria-label={`Pilih event ${event.title} untuk dihapus`} type="checkbox" checked={selectedDeleteEventIds.includes(String(event.id))} onChange={(e) => setSelectedDeleteEventIds((prev) => e.target.checked ? Array.from(new Set([...prev, String(event.id)])) : prev.filter((id) => id !== String(event.id)))} className="mt-1 h-4 w-4 shrink-0 accent-red-600" />
                                 )}
                                 {event.poster_url ? (
-                                  <img src={event.poster_url} alt={`Poster ${event.title}`} className="h-24 w-16 shrink-0 rounded-xl border border-gray-100 object-cover dark:border-gray-700 sm:h-28 sm:w-[76px]" />
+                                  <img src={event.poster_thumbnail_url || event.poster_url} alt={`Poster ${event.title}`} className="h-24 w-16 shrink-0 rounded-xl border border-gray-100 object-cover dark:border-gray-700 sm:h-28 sm:w-[76px]" />
                                 ) : (
                                   <div className="flex h-24 w-16 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-xs text-gray-400 dark:bg-gray-800 sm:h-28 sm:w-[76px]">No poster</div>
                                 )}
@@ -7804,7 +7804,7 @@ accept="image/jpeg,image/png,image/webp"
                                 {savedEventsList.map((item, index) => (
                                   <div key={`${item.event?.id || "event"}-${index}`} className="flex gap-3 rounded-xl border border-gray-200 p-3 dark:border-gray-800">
                                     {item.event?.poster_url ? (
-                                      <img src={item.event.poster_url} alt={`Poster ${item.event.title || "event"}`} className="h-20 w-14 shrink-0 rounded-lg object-cover" />
+                                      <img src={item.event.poster_thumbnail_url || item.event.poster_url} alt={`Poster ${item.event.title || "event"}`} className="h-20 w-14 shrink-0 rounded-lg object-cover" />
                                     ) : (
                                       <div className="flex h-20 w-14 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[10px] text-gray-400 dark:bg-gray-800">No poster</div>
                                     )}
@@ -8979,7 +8979,7 @@ accept="image/jpeg,image/png,image/webp"
                   <div className="relative flex max-h-[58vh] items-center justify-center overflow-hidden bg-transparent sm:max-h-[calc(90vh-124px)] sm:flex-1">
                     {activeEventPreview.poster_url ? (
                       <img
-                        src={activeEventPreview.poster_url}
+                        src={activeEventPreview.poster_optimized_url || activeEventPreview.poster_url}
                         alt={`Preview poster ${activeEventPreview.title}`}
                         className="poster-preview-motion block h-auto max-h-[58vh] w-full object-contain sm:max-h-[calc(90vh-124px)] sm:w-full"
                         style={{ animation: "posterMotionBlur 420ms cubic-bezier(0.16, 1, 0.3, 1) both" }}
