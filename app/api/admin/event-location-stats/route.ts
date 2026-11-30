@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     if (!session) return json({ error: "Sesi Admin tidak valid atau sudah berakhir." }, 401);
 
     const allRows: Array<{ province: string | null; city: string | null; moderation_status: string | null; is_hidden: boolean | null }> = [];
-    const pageSize = 1000;
+    const pageSize = 50;
     for (let from = 0; ; from += pageSize) {
       const { data, error } = await supabase
         .from("events")
