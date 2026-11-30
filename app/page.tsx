@@ -1079,7 +1079,7 @@ const resumeWeekCarouselSoon = () => {
   const [eventLocationStatsLoading, setEventLocationStatsLoading] = useState(false);
   const [eventLocationStatsError, setEventLocationStatsError] = useState("");
   const [selectedStatsProvince, setSelectedStatsProvince] = useState("");
-  const [statsProvinceLimit, setStatsProvinceLimit] = useState<"3" | "5" | "10" | "all">("3");
+  const [statsProvinceLimit, setStatsProvinceLimit] = useState<"3" | "5" | "10" | "all">("all");
   const [adminEventSponsorFilter, setAdminEventSponsorFilter] = useState<"Semua" | "Sponsor" | "Non-Sponsor">("Semua");
   const [selectedPendingEventIds, setSelectedPendingEventIds] = useState<string[]>([]);
   const [bulkApproveLoading, setBulkApproveLoading] = useState(false);
