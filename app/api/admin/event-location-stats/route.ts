@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 
 function json(data: object, status = 200) {
   const response = NextResponse.json(data, { status });
-  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  response.headers.set("Pragma", "no-cache");
   return response;
 }
 
@@ -19,14 +20,18 @@ function getSupabaseAdmin() {
 }
 
 function normalizeLocation(value: unknown) {
-  const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
+  const cleaned = String(value ?? "").trim().replace(/\\s+/g, " ");
   return cleaned ? cleaned.toLocaleLowerCase("id-ID") : "";
 }
 
 function displayLocation(value: unknown) {
-  const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
+  const cleaned = String(value ?? "").trim().replace(/\\s+/g, " ");
   if (!cleaned) return "";
   return cleaned.toLocaleLowerCase("id-ID").replace(/(^|[ -])([a-z])/g, (_match, separator, letter) => separator + letter.toLocaleUpperCase("id-ID"));
+}
+
+function normalizeStatus(value: unknown) {
+  return String(value ?? "").trim().toLocaleLowerCase("id-ID");
 }
 
 type TimeStatus = "upcoming" | "ongoing" | "completed";
@@ -72,23 +77,40 @@ export async function GET(request: NextRequest) {
       start_time: string | null;
       end_time: string | null;
     };
+
+    // Read every database row in bounded batches. Keyset pagination by the
+    // unique UUID primary key avoids the offset-pagination gaps/duplicates
+    // that can occur when events are inserted or deleted during a long read.
     const allRows: EventStatsRow[] = [];
     const pageSize = 500;
+    let lastId: string | null = null;
 
-    // Ordering by a unique, stable key prevents offset pagination from returning
-    // duplicate or skipped rows between pages.
-    for (let from = 0; ; from += pageSize) {
-      const { data, error } = await supabase
+    for (;;) {
+      let query = supabase
         .from("events")
         .select("id,province,city,moderation_status,is_hidden,start_date,end_date,start_time,end_time")
         .order("id", { ascending: true })
-        .range(from, from + pageSize - 1);
+        .limit(pageSize);
+
+      if (lastId) query = query.gt("id", lastId);
+
+      const { data, error } = await query;
       if (error) {
         console.error("Admin location stats query error:", error);
         return json({ error: "Gagal mengambil statistik lokasi event." }, 500);
       }
+
       const rows = (data || []) as EventStatsRow[];
+      if (rows.length === 0) break;
+
       allRows.push(...rows);
+      const nextLastId = rows[rows.length - 1]?.id;
+      if (!nextLastId || nextLastId === lastId) {
+        console.error("Admin location stats pagination did not advance.");
+        return json({ error: "Sinkronisasi data event tidak dapat dilanjutkan." }, 500);
+      }
+      lastId = nextLastId;
+
       if (rows.length < pageSize) break;
     }
 
@@ -108,11 +130,10 @@ export async function GET(request: NextRequest) {
     });
     const now = Date.now();
 
-    // Location charts and poster details share the same population:
-    // approved, non-hidden events, regardless of whether their date is past,
-    // current, or in the future.
+    // Province/city and time statistics include all approved, non-hidden
+    // events, including past, ongoing, and upcoming events.
     const approvedRows = allRows.filter(
-      (row) => row.is_hidden !== true && String(row.moderation_status || "").toLowerCase() === "approved"
+      (row) => row.is_hidden !== true && normalizeStatus(row.moderation_status) === "approved"
     );
     const approvedTimeTotals = { total: approvedRows.length, upcoming: 0, ongoing: 0, completed: 0 };
 
@@ -124,8 +145,6 @@ export async function GET(request: NextRequest) {
       const timeStatus = getEventTimeStatus(row.start_date, row.end_date, row.start_time, row.end_time, now);
       approvedTimeTotals[timeStatus] += 1;
 
-      // Missing province/city values remain explicit chart buckets so all
-      // approved posters are represented in province and city totals.
       if (provinceKey === "__missing_province__") {
         if (!missing.has("__missing_province__")) missing.set("__missing_province__", createStats("Provinsi belum diisi"));
         const stats = missing.get("__missing_province__")!;
@@ -167,12 +186,12 @@ export async function GET(request: NextRequest) {
       }))
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id"));
 
-    // Keep the moderation composition chart intact for all database events.
+    // Preserve the moderation chart population: every event in the database.
     const statusTotals = allRows.reduce(
       (totals, row) => {
         const status = row.is_hidden === true
           ? "hidden"
-          : String(row.moderation_status || "").toLowerCase();
+          : normalizeStatus(row.moderation_status);
         const bucket = status === "approved"
           ? "approved"
           : status === "rejected"
