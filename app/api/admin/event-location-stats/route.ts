@@ -124,10 +124,9 @@ export async function GET(request: NextRequest) {
       const timeStatus = getEventTimeStatus(row.start_date, row.end_date, row.start_time, row.end_time, now);
       approvedTimeTotals[timeStatus] += 1;
 
-      if (provinceKey === "__missing_province__" || cityKey === "__missing_city__") {
-        const key = provinceKey === "__missing_province__" ? "__missing_province__" : "__missing_city__";
-        const label = provinceKey === "__missing_province__" ? "Provinsi belum diisi" : "Kota belum diisi";
-        if (!missing.has(key)) missing.set(key, createStats(label));
+      if (provinceKey === "__missing_province__") {
+        const key = "__missing_province__";
+        if (!missing.has(key)) missing.set(key, createStats("Provinsi belum diisi"));
         const stats = missing.get(key)!;
         stats.total += 1;
         stats.approved += 1;
@@ -143,14 +142,26 @@ export async function GET(request: NextRequest) {
       province.approved += 1;
       province[timeStatus] += 1;
 
-      let city = province.cities.find((item) => normalizeLocation(item.name) === cityKey);
+      // Keep approved events with a missing city inside their province totals
+      // and city chart, so province, city, and poster totals reconcile.
+      const effectiveCityKey = cityKey || "__missing_city__";
+      const effectiveCityName = cityKey ? cityName : "Kota belum diisi";
+      let city = province.cities.find((item) => normalizeLocation(item.name) === effectiveCityKey);
       if (!city) {
-        city = createStats(cityName);
+        city = createStats(effectiveCityName);
         province.cities.push(city);
       }
       city.total += 1;
       city.approved += 1;
       city[timeStatus] += 1;
+
+      if (cityKey === "__missing_city__") {
+        if (!missing.has("__missing_city__")) missing.set("__missing_city__", createStats("Kota belum diisi"));
+        const stats = missing.get("__missing_city__")!;
+        stats.total += 1;
+        stats.approved += 1;
+        stats[timeStatus] += 1;
+      }
     }
 
     const sorted = Array.from(provinces.values())
