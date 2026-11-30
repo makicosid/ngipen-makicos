@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-const WHATSAPP_NUMBER = "628138106774";
+const WHATSAPP_NUMBER = "6281381067774";
 
 const packages = [
   {
