@@ -1131,6 +1131,28 @@ useEffect(() => {
   refreshRentals();
 }, [currentRole]);
 
+// Muat ulang cakupan event Admin setelah role/session berhasil dipulihkan.
+useEffect(() => {
+  if (currentRole !== "admin") return;
+  let cancelled = false;
+  const loadAdminEvents = async () => {
+    try {
+      const response = await fetch("/api/events", { method: "GET", credentials: "include", cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result.events)) throw new Error(result.error || "Gagal memuat data event Admin.");
+      if (!cancelled) {
+        const adminEvents = result.events as Event[];
+        setEvents(adminEvents);
+        setSponsoredCount(adminEvents.filter((event) => event.is_sponsored).length);
+      }
+    } catch (error) {
+      console.error("Gagal menyinkronkan daftar event Admin:", error);
+    }
+  };
+  loadAdminEvents();
+  return () => { cancelled = true; };
+}, [currentRole]);
+
 useEffect(() => {
   if (currentRole !== "admin") return;
   let cancelled = false;
@@ -2385,6 +2407,14 @@ const logout = async () => {
       }
 
       setEvents((prev) => [result.event as Event, ...prev]);
+      setSponsoredCount((prev) => prev + (result.event.is_sponsored ? 1 : 0));
+      try {
+        const statsResponse = await fetch("/api/admin/event-location-stats", { credentials: "include", cache: "no-store" });
+        const statsResult = await statsResponse.json();
+        if (statsResponse.ok && statsResult.success) setEventLocationStats(statsResult);
+      } catch (statsError) {
+        console.error("Gagal memperbarui statistik setelah upload Admin:", statsError);
+      }
       setToast("Event berhasil dipublikasikan dan langsung berstatus Approved.");
       setEventFormOpen(false);
       setPosterFile(null);
@@ -5382,6 +5412,55 @@ const shareEvent = async (event: Event) => {
                     <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">{eventLocationStatsError}</div>
                   ) : (
                     <>
+                      {eventLocationStats?.statusTotals && (() => {
+                        const totals = eventLocationStats.statusTotals;
+                        const total = Number(totals.total || 0);
+                        const segments = [
+                          { label: "Approved", value: Number(totals.approved || 0), color: "#16A34A" },
+                          { label: "Pending", value: Number(totals.pending || 0), color: "#D97706" },
+                          { label: "Rejected", value: Number(totals.rejected || 0), color: "#DC2626" },
+                          { label: "Hidden", value: Number(totals.hidden || 0), color: "#64748B" },
+                        ];
+                        let offset = 0;
+                        const gradient = total > 0
+                          ? segments.map((item) => {
+                              const start = offset;
+                              offset += (item.value / total) * 100;
+                              return `${item.color} ${start}% ${offset}%`;
+                            }).join(", ")
+                          : "#E5E7EB 0% 100%";
+                        return (
+                          <div className="mb-4 rounded-xl border border-gray-100 p-3 dark:border-gray-800 sm:p-4">
+                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <h4 className="text-sm font-bold text-gray-900 dark:text-white">Komposisi Semua Event</h4>
+                                <p className="text-[11px] text-gray-500">Distribusi seluruh event berdasarkan status moderasi</p>
+                              </div>
+                              <span className="text-xs font-semibold text-gray-500">{total.toLocaleString("id-ID")} event</span>
+                            </div>
+                            <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
+                              <div className="relative h-44 w-44 shrink-0 rounded-full" style={{ background: `conic-gradient(${gradient})` }}>
+                                <div className="absolute inset-7 flex flex-col items-center justify-center rounded-full bg-white dark:bg-gray-900">
+                                  <strong className="text-2xl font-black tabular-nums text-gray-900 dark:text-white">{total.toLocaleString("id-ID")}</strong>
+                                  <span className="text-[10px] text-gray-500">Total event</span>
+                                </div>
+                              </div>
+                              <div className="grid w-full grid-cols-2 gap-3 sm:max-w-sm">
+                                {segments.map((item) => (
+                                  <div key={item.label} className="flex items-start gap-2">
+                                    <span className="mt-1 h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+                                    <div>
+                                      <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">{item.label}</p>
+                                      <p className="text-sm font-black tabular-nums text-gray-900 dark:text-white">{item.value.toLocaleString("id-ID")}</p>
+                                      <p className="text-[10px] text-gray-500">{total ? ((item.value / total) * 100).toFixed(1) : "0.0"}%</p>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
                       <div className="rounded-xl border border-gray-100 p-3 dark:border-gray-800 sm:p-4">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                           <div>
@@ -5447,10 +5526,10 @@ const shareEvent = async (event: Event) => {
                         };
                         const sortedCities = Array.from(cityGroups.values()).sort((a, b) => a.name.localeCompare(b.name, "id"));
                         const statusCounts = {
-                          approved: provinceEvents.filter((event) => !event.is_hidden && event.moderation_status === "Approved").length,
-                          pending: provinceEvents.filter((event) => !event.is_hidden && event.moderation_status === "Pending").length,
-                          rejected: provinceEvents.filter((event) => !event.is_hidden && event.moderation_status === "Rejected").length,
-                          hidden: provinceEvents.filter((event) => event.is_hidden || event.moderation_status === "Hidden").length,
+                          approved: Number(provinceStats?.approved ?? 0),
+                          pending: Number(provinceStats?.pending ?? 0),
+                          rejected: Number(provinceStats?.rejected ?? 0),
+                          hidden: Number(provinceStats?.hidden ?? 0),
                         };
                         return (
                           <div id="admin-stats-location-detail" className="mt-4 scroll-mt-24 rounded-xl border border-red-100 bg-gray-50/70 p-3 dark:border-red-900/40 dark:bg-gray-950/30 sm:p-4">
