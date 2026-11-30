@@ -143,8 +143,10 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // Relasi database memakai ON DELETE CASCADE. Periksa semua tabel
-      // terkait terlebih dahulu agar data anak tidak ikut terhapus.
+      // Dokumentasi dapat berisi konten yang perlu dipertahankan, sehingga
+      // event tetap dilindungi jika masih memiliki dokumentasi terkait.
+      // Saves dan views hanyalah relasi ke event; keduanya dibersihkan sebagai
+      // bagian dari penghapusan event yang secara eksplisit diminta Admin.
       const [docs, saves, views] = await Promise.all([
         supabase
           .from("event_documentations")
@@ -179,15 +181,35 @@ export async function POST(request: NextRequest) {
         views: views.count || 0,
       };
 
-      if (
-        dependencies.documentations +
-          dependencies.saves +
-          dependencies.views >
-        0
-      ) {
+      if (dependencies.documentations > 0) {
         blocked.push({
           id: eventId,
-          reason: "Event masih memiliki data terkait.",
+          reason: "Event masih memiliki dokumentasi terkait yang perlu dipertahankan.",
+          dependencies,
+        });
+        continue;
+      }
+
+      // Bersihkan relasi non-konten hanya setelah Admin mengonfirmasi
+      // penghapusan event Rejected.
+      const { error: deleteSavesError } = await supabase
+        .from("event_saves")
+        .delete()
+        .eq("event_id", eventId);
+      const { error: deleteViewsError } = await supabase
+        .from("event_views")
+        .delete()
+        .eq("event_id", eventId);
+
+      if (deleteSavesError || deleteViewsError) {
+        console.error(
+          "Bulk delete event relation cleanup error:",
+          eventId,
+          deleteSavesError || deleteViewsError
+        );
+        blocked.push({
+          id: eventId,
+          reason: "Gagal membersihkan relasi simpan/kunjungan. Event tidak dihapus.",
           dependencies,
         });
         continue;
