@@ -1156,63 +1156,39 @@ useEffect(() => {
   return () => { cancelled = true; };
 }, [currentRole]);
 
-useEffect(() => {
-  if (currentRole !== "admin") return;
-  let cancelled = false;
-  const load = async () => {
-    setEventLocationStatsLoading(true);
-    setEventLocationStatsError("");
-    try {
-      const response = await fetch("/api/admin/event-location-stats", { credentials: "include", cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || "Gagal memuat statistik lokasi.");
-      if (!cancelled) setEventLocationStats(result);
-    } catch (error) {
-      if (!cancelled) setEventLocationStatsError(error instanceof Error ? error.message : "Gagal memuat statistik lokasi.");
-    } finally {
-      if (!cancelled) setEventLocationStatsLoading(false);
-    }
-  };
-  load();
-  return () => { cancelled = true; };
-}, [currentRole]);
+// Statistik event dimuat bersama daftar event melalui /api/events.
+  // Keduanya selalu berasal dari snapshot data yang sama.
 
   // Prevent older concurrent responses from overwriting newer statistics.
   const adminEventStatsRequestRef = useRef(0);
 
-  // Sinkronkan statistik dan daftar event Admin dari server tanpa reload halaman.
+  // Satu request menjadi sumber data daftar Admin sekaligus statistik.
   const refreshAdminEventStats = useCallback(async () => {
     if (currentRole !== "admin") return;
     const requestId = ++adminEventStatsRequestRef.current;
     setEventLocationStatsLoading(true);
+    setEventLocationStatsError("");
     try {
-      const [statsResponse, eventsResponse] = await Promise.all([
-        fetch("/api/admin/event-location-stats", { method: "GET", credentials: "include", cache: "no-store" }),
-        fetch("/api/events", { method: "GET", credentials: "include", cache: "no-store" }),
-      ]);
-      const [statsResult, eventsResult] = await Promise.all([
-        statsResponse.json(),
-        eventsResponse.json(),
-      ]);
-      if (!statsResponse.ok || !statsResult.success) {
-        throw new Error(statsResult.error || "Gagal memperbarui statistik event.");
-      }
-      if (!eventsResponse.ok || !Array.isArray(eventsResult.events)) {
-        throw new Error(eventsResult.error || "Gagal memperbarui daftar event Admin.");
+      const response = await fetch("/api/events", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.events) || !result.statistics) {
+        throw new Error(result.error || "Gagal memperbarui data dan statistik event Admin.");
       }
       if (requestId !== adminEventStatsRequestRef.current) return;
-      setEventLocationStats(statsResult);
-      setEvents(eventsResult.events as Event[]);
-      setSponsoredCount((eventsResult.events as Event[]).filter((event) => event.is_sponsored).length);
+      setEvents(result.events as Event[]);
+      setSponsoredCount((result.events as Event[]).filter((event) => event.is_sponsored).length);
+      setEventLocationStats(result.statistics);
       setEventLocationStatsError("");
     } catch (error) {
       if (requestId !== adminEventStatsRequestRef.current) return;
-      console.error("Gagal memperbarui statistik event:", error);
+      console.error("Gagal memperbarui data dan statistik event:", error);
       setEventLocationStatsError(error instanceof Error ? error.message : "Gagal memperbarui statistik event.");
     } finally {
-      if (requestId === adminEventStatsRequestRef.current) {
-        setEventLocationStatsLoading(false);
-      }
+      if (requestId === adminEventStatsRequestRef.current) setEventLocationStatsLoading(false);
     }
   }, [currentRole]);
 
