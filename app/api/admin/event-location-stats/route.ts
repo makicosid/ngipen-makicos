@@ -107,9 +107,29 @@ export async function GET(request: NextRequest) {
       .map((province) => ({ ...province, cities: province.cities.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id")) }))
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id"));
 
+    const statusTotals = allRows.reduce(
+      (totals, row) => {
+        const status = row.is_hidden === true
+          ? "hidden"
+          : String(row.moderation_status || "").toLowerCase();
+        const bucket = status === "approved"
+          ? "approved"
+          : status === "rejected"
+            ? "rejected"
+            : status === "hidden"
+              ? "hidden"
+              : "pending";
+        totals[bucket] += 1;
+        totals.total += 1;
+        return totals;
+      },
+      { total: 0, approved: 0, pending: 0, rejected: 0, hidden: 0 }
+    );
+
     return json({
       success: true,
       totalEvents: allRows.length,
+      statusTotals,
       provinceCount: sorted.length,
       provinces: sorted,
       missingLocations: Array.from(missing.values()),
