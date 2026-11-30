@@ -107,7 +107,7 @@ export async function GET(request: NextRequest) {
     const safeEvents = (events || []).map((event: any) => ({
       ...event,
       organizer_id: isAdmin ? event.organizer_id : null,
-      organizer_name: organizerProfiles.get(String(event.organizer_id || ""))?.display_name || "Penyelenggara",
+      organizer_name: organizerProfiles.get(String(event.organizer_id || ""))?.display_name || String(event.organizer_name || "Penyelenggara"),
       organizer_avatar: organizerProfiles.get(String(event.organizer_id || ""))?.avatar_url || "",
     }));
 

@@ -6965,6 +6965,13 @@ accept="image/jpeg,image/png,image/webp"
                       Moderasi Event
                     </button>
 
+                    <a
+                      href="/admin-event-upload"
+                      className="rounded-xl bg-red-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-red-700"
+                    >
+                      ＋ Upload Poster Event
+                    </a>
+
                     <button
                       onClick={() => setAdminTab("users")}
                       className={`rounded-xl px-3 py-2 text-sm font-bold ${
