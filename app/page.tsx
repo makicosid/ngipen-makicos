@@ -1065,6 +1065,7 @@ const resumeWeekCarouselSoon = () => {
 
  const [adminTab, setAdminTab] =
     useState<"moderation" | "users" | "rentals" | "cleanup" | "push" | "advertising">("moderation");
+  const [adminHomeTab, setAdminHomeTab] = useState<"dashboard" | "event-statistics">("dashboard");
   const [adminEventTab, setAdminEventTab] = useState<
     "Pending" | "Approved" | "Rejected" | "Sponsored" | "Completed" | "Hidden"
   >("Pending");
@@ -5254,6 +5255,38 @@ const shareEvent = async (event: Event) => {
             {/* PANEL ADMIN */}
             {currentRole === "admin" && (
               <section className="mx-auto max-w-[1400px] px-4 pb-8">
+                <div className="mb-4 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                  <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="Navigasi Dashboard Admin">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminHomeTab === "dashboard"}
+                      onClick={() => setAdminHomeTab("dashboard")}
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm font-bold transition-colors duration-200 ${adminHomeTab === "dashboard" ? "bg-red-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}
+                    >
+                      <span aria-hidden="true">▦</span>
+                      Dashboard
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminHomeTab === "event-statistics"}
+                      onClick={() => setAdminHomeTab("event-statistics")}
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm font-bold transition-colors duration-200 ${adminHomeTab === "event-statistics" ? "bg-red-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}
+                    >
+                      <span aria-hidden="true">▥</span>
+                      Statistik Event
+                    </button>
+                  </div>
+                </div>
+                <style jsx>{`
+                  @keyframes adminTabFadeSlide {
+                    from { opacity: 0; transform: translateX(12px); }
+                    to { opacity: 1; transform: translateX(0); }
+                  }
+                `}</style>
+                {adminHomeTab === "dashboard" && (
+                <div key="admin-dashboard" style={{ animation: "adminTabFadeSlide 300ms ease-out" }}>
                 <div className="rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/30">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -5273,21 +5306,6 @@ const shareEvent = async (event: Event) => {
                     </button>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-white p-4 dark:bg-gray-900">
-                      <p className="text-xs text-gray-500">Total event</p>
-                      <p className="mt-1 text-2xl font-black">
-                        {events.length}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-white p-4 dark:bg-gray-900">
-                      <p className="text-xs text-gray-500">Event sponsor</p>
-                      <p className="mt-1 text-2xl font-black">
-                        {sponsoredCount}
-                      </p>
-                    </div>
-                  </div>
                   <div className="mt-3 overflow-hidden rounded-xl border border-red-100 bg-white dark:border-red-900/50 dark:bg-gray-900">
                     <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -5430,9 +5448,22 @@ const shareEvent = async (event: Event) => {
                     );
                   })()}
                 </div>
+                </div>
+                )}
 
-                
-                <section className="mt-4 rounded-xl border border-red-100 bg-white p-4 dark:border-red-900/50 dark:bg-gray-900 sm:p-5">
+                {adminHomeTab === "event-statistics" && (
+                <div key="admin-event-statistics" style={{ animation: "adminTabFadeSlide 300ms ease-out" }}>
+                <section className="mt-0 rounded-xl border border-red-100 bg-white p-4 dark:border-red-900/50 dark:bg-gray-900 sm:p-5">
+                  <div className="mb-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/40 sm:p-4">
+                      <p className="text-xs text-gray-500">Total event</p>
+                      <p className="mt-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white">{Number(eventLocationStats?.totalEvents ?? events.length).toLocaleString("id-ID")}</p>
+                    </div>
+                    <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/40 sm:p-4">
+                      <p className="text-xs text-gray-500">Event sponsor</p>
+                      <p className="mt-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white">{sponsoredCount.toLocaleString("id-ID")}</p>
+                    </div>
+                  </div>
                   <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-black text-gray-900 dark:text-white">Statistik Event Berdasarkan Lokasi</h3>
@@ -5633,6 +5664,9 @@ const shareEvent = async (event: Event) => {
                     </>
                   )}
                 </section>
+                </div>
+                )}
+
               </section>
             )}
 
