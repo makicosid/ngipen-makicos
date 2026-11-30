@@ -2321,6 +2321,80 @@ const logout = async () => {
 
     };
 
+  // Pembuatan event Admin menggunakan form yang sama, tetapi endpoint terpisah
+  // agar event langsung Approved tanpa mengubah alur upload Users.
+  const handleAdminCreateEvent = async () => {
+    if (currentRole !== "admin") {
+      setToast("Hanya Admin yang dapat memublikasikan event langsung.");
+      return;
+    }
+
+    const getValue = (id: string) =>
+      (document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null)?.value?.trim() || "";
+
+    const title = getValue("new-title");
+    const description = getValue("new-desc");
+    const province = getValue("new-prov");
+    const city = getValue("new-city");
+    const venue = getValue("new-venue");
+    const ticketUrl = getValue("new-ticket-url");
+    const registrationUrl = getValue("new-lomba-url");
+    const socialLink = getValue("new-social-link");
+    const startDate = getValue("new-start");
+    const endDate = getValue("new-end");
+    const startTime = getValue("new-start-time") || "09:00";
+    const endTime = getValue("new-end-time") || "18:00";
+
+    if (!title || title.length < 3) { setToast("Judul minimal 3 karakter."); return; }
+    if (!description || description.length < 20) { setToast("Deskripsi minimal 20 karakter."); return; }
+    if (!posterFile) { setToast("Poster event wajib diunggah."); return; }
+    if (newCategories.length === 0) { setToast("Pilih minimal satu kategori."); return; }
+    if (newTicketType === "Berbayar" && !ticketUrl) { setToast("Link tiket wajib untuk event berbayar."); return; }
+    if ([ticketUrl, registrationUrl, socialLink].filter(Boolean).some((value) => !/^https?:\\/\\//i.test(value))) {
+      setToast("Semua link harus diawali http:// atau https://.");
+      return;
+    }
+    if (!startDate || !endDate || endDate < startDate) { setToast("Periksa kembali tanggal event."); return; }
+
+    try {
+      const formData = new FormData();
+      formData.append("title", title);
+      formData.append("description", description);
+      formData.append("categories", JSON.stringify(newCategories));
+      formData.append("province", province);
+      formData.append("city", city);
+      formData.append("venue_address", venue);
+      formData.append("start_date", startDate);
+      formData.append("end_date", endDate);
+      formData.append("start_time", startTime);
+      formData.append("end_time", endTime);
+      formData.append("ticket_type", newTicketType);
+      formData.append("ticket_url", ticketUrl);
+      formData.append("registration_url", registrationUrl);
+      formData.append("social_link", socialLink);
+      formData.append("poster", posterFile);
+
+      const response = await fetch("/api/admin/events/create", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.event) {
+        throw new Error(result.error || "Gagal menyimpan event.");
+      }
+
+      setEvents((prev) => [result.event as Event, ...prev]);
+      setToast("Event berhasil dipublikasikan dan langsung berstatus Approved.");
+      setEventFormOpen(false);
+      setPosterFile(null);
+      setPosterPreview("");
+      setPosterError("");
+    } catch (error: any) {
+      setToast(`Gagal menyimpan event: ${error.message}`);
+    }
+  };
+
   const openApprovedEventEditor = (event: Event) => {
     setEditingApprovedEvent(event);
     // Normalisasi nilai time dari Supabase (HH:mm:ss) untuk input type=time.
@@ -4023,12 +4097,25 @@ const shareEvent = async (event: Event) => {
               )}
 
               {currentRole === "admin" && (
-                <button
-                  onClick={() => setShowAdmin(true)}
-                  className="text-sm font-bold text-red-600"
-                >
-                  Panel Admin
-                </button>
+                <>
+                  <button
+                    onClick={() => {
+                      setPosterFile(null);
+                      setPosterPreview("");
+                      setPosterError("");
+                      setEventFormOpen(true);
+                    }}
+                    className="text-sm font-bold text-red-600 hover:text-red-700"
+                  >
+                    + Upload Poster Event
+                  </button>
+                  <button
+                    onClick={() => setShowAdmin(true)}
+                    className="text-sm font-bold text-red-600"
+                  >
+                    Panel Admin
+                  </button>
+                </>
               )}
             </nav>
 
@@ -4172,7 +4259,24 @@ const shareEvent = async (event: Event) => {
                   <button onClick={() => { setMobileOpen(false); if (currentRole !== "user") { setToast("Silakan login sebagai user terlebih dahulu."); setShowLoginUser(true); return; } setPosterFile(null); setPosterPreview(""); setPosterError(""); pauseAdsForEventPosterUpload(); setEventFormOpen(true); }} className="w-full rounded-xl bg-red-600 px-3 py-3 text-left font-bold text-white shadow-sm transition hover:bg-red-700">＋ Upload Poster Event</button>
                 </div>
                 )}
-                {currentRole === "admin" && <div className="border-t border-gray-200 pt-3 dark:border-gray-800"><button onClick={() => { setMobileOpen(false); setShowAdmin(true); }} className="w-full rounded-xl px-3 py-3 text-left font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">Panel Admin</button></div>}
+                {currentRole === "admin" && (
+                  <div className="border-t border-gray-200 pt-3 dark:border-gray-800">
+                    <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400">Publikasi</p>
+                    <button
+                      onClick={() => {
+                        setMobileOpen(false);
+                        setPosterFile(null);
+                        setPosterPreview("");
+                        setPosterError("");
+                        setEventFormOpen(true);
+                      }}
+                      className="w-full rounded-xl bg-red-600 px-3 py-3 text-left font-bold text-white shadow-sm transition hover:bg-red-700"
+                    >
+                      ＋ Upload Poster Event
+                    </button>
+                    <button onClick={() => { setMobileOpen(false); setShowAdmin(true); }} className="mt-2 w-full rounded-xl px-3 py-3 text-left font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">Panel Admin</button>
+                  </div>
+                )}
                 {currentRole !== "guest" && <button onClick={() => { setMobileOpen(false); logout(); }} className="rounded-xl px-3 py-3 text-left font-semibold hover:bg-gray-100 dark:hover:bg-gray-900">Keluar</button>}
               </div>
             </div>
@@ -4727,36 +4831,38 @@ const shareEvent = async (event: Event) => {
   </section>
 )}
 
-            {/* UPLOAD EVENT UNTUK USER — TANPA DASHBOARD EVENT MILIK USER */}
-            {currentRole === "user" && (
+            {/* AKSI PUBLIKASI EVENT — FORM YANG SAMA UNTUK USER DAN ADMIN */}
+            {(currentRole === "user" || currentRole === "admin") && (
               <section className="mx-auto max-w-[1400px] px-4 pb-6">
                 <div className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:flex-row sm:items-center">
                   <div>
                     <h2 className="font-bold">Punya event untuk dibagikan?</h2>
                     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                      Unggah poster dan detail event. Event akan ditinjau
-                      admin sebelum ditampilkan secara publik.
+                      {currentRole === "admin"
+                        ? "Publikasikan event resmi. Event Admin langsung disetujui dan dapat diedit melalui fitur edit Admin."
+                        : "Unggah poster dan detail event. Event akan ditinjau admin sebelum ditampilkan secara publik."}
                     </p>
                   </div>
-
-                  <button
-                    onClick={() => {
-                                      setPosterFile(null);
-                      setPosterPreview("");
-                      setPosterError("");
-                      pauseAdsForEventPosterUpload();
-                      setEventFormOpen(true);
-                    }}
-                    className="shrink-0 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700"
-                  >
-                    + Upload Poster Event
-                  </button>
-                  <button
-  onClick={openCalendarFromNavigation}
-  className="shrink-0 rounded-xl border border-red-600 px-5 py-3 text-sm font-bold text-red-600 hover:bg-red-50 dark:hover:bg-gray-800"
->
-  📅 Buka Kalender Event
-</button>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      onClick={() => {
+                        setPosterFile(null);
+                        setPosterPreview("");
+                        setPosterError("");
+                        if (currentRole === "user") pauseAdsForEventPosterUpload();
+                        setEventFormOpen(true);
+                      }}
+                      className="shrink-0 rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700"
+                    >
+                      + Upload Poster Event
+                    </button>
+                    <button
+                      onClick={openCalendarFromNavigation}
+                      className="shrink-0 rounded-xl border border-red-600 px-5 py-3 text-sm font-bold text-red-600 hover:bg-red-50 dark:hover:bg-gray-800"
+                    >
+                      📅 Buka Kalender Event
+                    </button>
+                  </div>
                 </div>
               </section>
             )}
@@ -6965,12 +7071,6 @@ accept="image/jpeg,image/png,image/webp"
                       Moderasi Event
                     </button>
 
-                    <a
-                      href="/admin-event-upload"
-                      className="rounded-xl bg-red-600 px-3 py-2 text-sm font-bold text-white transition hover:bg-red-700"
-                    >
-                      ＋ Upload Poster Event
-                    </a>
 
                     <button
                       onClick={() => setAdminTab("users")}
@@ -8133,7 +8233,7 @@ accept="image/jpeg,image/png,image/webp"
         )}
 
         {/* MODAL UPLOAD EVENT */}
-        {eventFormOpen && currentRole === "user" && (
+        {eventFormOpen && (currentRole === "user" || currentRole === "admin") && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/60 p-3 sm:p-5">
             <section className="my-auto max-h-[95vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl dark:bg-gray-900 sm:p-7">
               <div className="mb-6 flex items-start justify-between gap-3">
@@ -8145,7 +8245,9 @@ accept="image/jpeg,image/png,image/webp"
                     Upload Poster Event
                   </h2>
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    Event akan ditinjau admin sebelum tampil di halaman publik.
+                    {currentRole === "admin"
+                      ? "Event akan langsung disetujui dan dapat diedit melalui Panel Admin."
+                      : "Event akan ditinjau admin sebelum tampil di halaman publik."}
                   </p>
                 </div>
 
@@ -8168,7 +8270,8 @@ accept="image/jpeg,image/png,image/webp"
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void handleCreateEvent();
+                  if (currentRole === "admin") void handleAdminCreateEvent();
+                  else void handleCreateEvent();
                 }}
                 className="space-y-5"
               >
@@ -8490,10 +8593,10 @@ accept="image/jpeg,image/png,image/webp"
                   </p>
                 </div>
 
-                <div className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-                  Setelah dikirim, event berstatus Pending dan tidak langsung
-                  tampil di halaman publik. Admin perlu menyetujuinya terlebih
-                  dahulu. Promosi event hanya dapat diatur melalui panel admin.
+                <div className={`rounded-xl p-3 text-xs leading-5 ${currentRole === "admin" ? "bg-green-50 text-green-800 dark:bg-green-950/40 dark:text-green-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200"}`}>
+                  {currentRole === "admin"
+                    ? "Event yang dipublikasikan Admin langsung berstatus Approved dan dapat diedit melalui fitur edit event Admin. Pengaturan sponsor tetap terpisah."
+                    : "Setelah dikirim, event berstatus Pending dan tidak langsung tampil di halaman publik. Admin perlu menyetujuinya terlebih dahulu. Promosi event hanya dapat diatur melalui panel admin."}
                 </div>
 
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -8515,7 +8618,7 @@ accept="image/jpeg,image/png,image/webp"
                     type="submit"
                     className="rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white hover:bg-red-700"
                   >
-                    Kirim Event
+                    {currentRole === "admin" ? "Publikasikan Event" : "Kirim Event"}
                   </button>
                 </div>
               </form>
