@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 
 const ANNOUNCEMENT = {
-  title: "Bantu NGIPEN Terus Berkembang!",
+  title: "NGIPEN Sedang Mengalami Kendala",
   message:
-    "NGIPEN hadir untuk membantu kamu menemukan informasi dan jadwal event jejepangan dari berbagai daerah di Indonesia. Dukunganmu melalui MAKICOS ID membantu kami menjaga website ini tetap berjalan, mengembangkan fitur, dan memperluas informasi event agar semakin banyak komunitas dapat terhubung.\n\nJika NGIPEN bermanfaat untukmu, yuk ikut mendukung perjalanannya!",
+    "Hai! 👋 Saat ini NGIPEN sedang mengalami kendala karena batas penggunaan server telah tercapai.\n\nAkibatnya, beberapa fitur dan layanan website mungkin belum bisa berjalan normal. Kami sedang berupaya memulihkan layanan agar kamu bisa kembali menikmati NGIPEN seperti biasa.\n\nIngin ikut membantu NGIPEN terus berkembang? Dukunganmu sangat berarti bagi kami! ❤️",
   button_text: "SUPPORT US",
   button_url: "https://trakteer.id/makicos.id/tip",
 };
