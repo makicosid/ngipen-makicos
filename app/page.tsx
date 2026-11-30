@@ -5501,10 +5501,25 @@ const shareEvent = async (event: Event) => {
                       <p className="mt-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white">{sponsoredCount.toLocaleString("id-ID")}</p>
                     </div>
                   </div>
+                  {eventLocationStats?.approvedTimeTotals && (
+                    <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {[
+                        { label: "Approved", value: eventLocationStats.approvedTimeTotals.total, style: "text-green-700 dark:text-green-300" },
+                        { label: "Upcoming · Mendatang", value: eventLocationStats.approvedTimeTotals.upcoming, style: "text-blue-700 dark:text-blue-300" },
+                        { label: "Ongoing · Berlangsung", value: eventLocationStats.approvedTimeTotals.ongoing, style: "text-amber-700 dark:text-amber-300" },
+                        { label: "Completed · Selesai", value: eventLocationStats.approvedTimeTotals.completed, style: "text-gray-700 dark:text-gray-300" },
+                      ].map((item) => (
+                        <div key={item.label} className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/40">
+                          <p className="text-xs text-gray-500">{item.label}</p>
+                          <p className={`mt-1 text-xl font-black tabular-nums ${item.style}`}>{Number(item.value || 0).toLocaleString("id-ID")}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-black text-gray-900 dark:text-white">Statistik Event Berdasarkan Lokasi</h3>
-                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Persebaran seluruh event berdasarkan provinsi, kota, dan jadwal.</p>
+                      <h3 className="text-sm font-black text-gray-900 dark:text-white">Statistik Lokasi Event Approved</h3>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Donut, diagram batang, dan poster hanya menghitung event yang sudah disetujui admin, termasuk mendatang, berlangsung, dan selesai.</p>
                     </div>
                     <div className="flex items-center gap-2">
                       {eventLocationStats && <div className="text-right text-xs text-gray-500">{eventLocationStats.provinceCount} provinsi · {Number(eventLocationStats.totalEvents).toLocaleString("id-ID")} event</div>}
