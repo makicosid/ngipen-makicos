@@ -2350,7 +2350,7 @@ const logout = async () => {
     if (!posterFile) { setToast("Poster event wajib diunggah."); return; }
     if (newCategories.length === 0) { setToast("Pilih minimal satu kategori."); return; }
     if (newTicketType === "Berbayar" && !ticketUrl) { setToast("Link tiket wajib untuk event berbayar."); return; }
-    if ([ticketUrl, registrationUrl, socialLink].filter(Boolean).some((value) => !/^https?:\\/\\//i.test(value))) {
+    if ([ticketUrl, registrationUrl, socialLink].filter(Boolean).some((value) => !(value.startsWith("http://") || value.startsWith("https://")))) {
       setToast("Semua link harus diawali http:// atau https://.");
       return;
     }
