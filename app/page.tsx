@@ -1208,8 +1208,30 @@ useEffect(() => {
     }
   }, [currentRole]);
 
-  // Perbarui data saat Admin kembali ke tab, membuka kembali halaman, atau tetap
-  // berada di dashboard. Ini juga menangkap event yang diunggah oleh User lain.
+  // Sinkronisasi real-time untuk event lama maupun baru. Perubahan INSERT,
+  // UPDATE (termasuk approval/edit), dan DELETE pada tabel events memicu
+  // pengambilan ulang statistik + daftar event tanpa memuat ulang halaman.
+  // Tidak menggunakan polling/interval berkala.
+  useEffect(() => {
+    if (currentRole !== "admin") return;
+
+    const channel = supabase
+      .channel("admin-event-statistics-sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events" },
+        () => {
+          void refreshAdminEventStats();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [currentRole, refreshAdminEventStats]);
+
+  // Perbarui data ketika Admin kembali fokus ke dashboard.
   useEffect(() => {
     if (currentRole !== "admin") return;
     const refreshWhenVisible = () => {
