@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "crypto";
+import { uploadEventPosterAssets } from "@/lib/event-poster";
 
 export const runtime = "nodejs";
 
 const USER_COOKIE_NAME = "ngipen_session";
 const ADMIN_COOKIE_NAME = "ngipen_admin_session";
-const EVENT_COLUMNS = "id, organizer_id, title, slug, description, poster_url, categories, province, city, venue_address, start_date, end_date, start_time, end_time, ticket_type, ticket_url, registration_url, social_link, moderation_status, is_hidden, is_sponsored, sponsored_priority, sponsored_start, sponsored_end, views, saves_count, avg_rating, rating_count, organizer_name, created_at";
+const EVENT_COLUMNS = "id, organizer_id, title, slug, description, poster_url, poster_thumbnail_url, poster_optimized_url, categories, province, city, venue_address, start_date, end_date, start_time, end_time, ticket_type, ticket_url, registration_url, social_link, moderation_status, is_hidden, is_sponsored, sponsored_priority, sponsored_start, sponsored_end, views, saves_count, avg_rating, rating_count, organizer_name, created_at";
 
 function json(data: object, status = 200) {
   const response = NextResponse.json(data, { status });
@@ -186,136 +187,9 @@ function slugify(value: string) {
     .replace(/^-|-$/g, "");
 }
 
-function getImageDimensions(
-  buffer: Buffer,
-  mimeType: string
-): { width: number; height: number } | null {
-  if (mimeType === "image/png") {
-    if (
-      buffer.length < 24 ||
-      !buffer.subarray(0, 8).equals(
-        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
-      )
-    ) return null;
-
-    return {
-      width: buffer.readUInt32BE(16),
-      height: buffer.readUInt32BE(20),
-    };
-  }
-
-  if (mimeType === "image/jpeg") {
-    if (
-      buffer.length < 4 ||
-      buffer[0] !== 0xff ||
-      buffer[1] !== 0xd8
-    ) return null;
-
-    let offset = 2;
-
-    while (offset + 4 < buffer.length) {
-      if (buffer[offset] !== 0xff) {
-        offset++;
-        continue;
-      }
-
-      const marker = buffer[offset + 1];
-      offset += 2;
-
-      if (
-        marker === 0xd8 ||
-        marker === 0xd9 ||
-        (marker >= 0xd0 && marker <= 0xd7)
-      ) continue;
-
-      if (offset + 2 > buffer.length) return null;
-
-      const length = buffer.readUInt16BE(offset);
-
-      if (
-        length < 2 ||
-        offset + length > buffer.length
-      ) return null;
-
-      if (
-        [
-          0xc0, 0xc1, 0xc2, 0xc3,
-          0xc5, 0xc6, 0xc7, 0xc9,
-          0xca, 0xcb, 0xcd, 0xce, 0xcf,
-        ].includes(marker)
-      ) {
-        if (length < 7) return null;
-
-        return {
-          height: buffer.readUInt16BE(offset + 3),
-          width: buffer.readUInt16BE(offset + 5),
-        };
-      }
-
-      offset += length;
-    }
-
-    return null;
-  }
-
-  if (mimeType === "image/webp") {
-    if (
-      buffer.length < 30 ||
-      buffer.toString("ascii", 0, 4) !== "RIFF" ||
-      buffer.toString("ascii", 8, 12) !== "WEBP"
-    ) return null;
-
-    const chunk = buffer.toString("ascii", 12, 16);
-
-    if (chunk === "VP8X") {
-      return {
-        width: 1 + buffer.readUIntLE(24, 3),
-        height: 1 + buffer.readUIntLE(27, 3),
-      };
-    }
-
-    if (
-      chunk === "VP8 " &&
-      buffer.length >= 30 &&
-      buffer[23] === 0x9d &&
-      buffer[24] === 0x01 &&
-      buffer[25] === 0x2a
-    ) {
-      return {
-        width: buffer.readUInt16LE(26) & 0x3fff,
-        height: buffer.readUInt16LE(28) & 0x3fff,
-      };
-    }
-
-    if (
-      chunk === "VP8L" &&
-      buffer.length >= 25 &&
-      buffer[20] === 0x2f
-    ) {
-      const b1 = buffer[21];
-      const b2 = buffer[22];
-      const b3 = buffer[23];
-      const b4 = buffer[24];
-
-      return {
-        width: 1 + b1 + ((b2 & 0x3f) << 8),
-        height:
-          1 +
-          ((b2 >> 6) & 0x03) +
-          (b3 << 2) +
-          ((b4 & 0x0f) << 10),
-      };
-    }
-
-    return null;
-  }
-
-  return null;
-}
-
 // POST: Membuat event dan mengunggah poster melalui server.
 export async function POST(request: NextRequest) {
-  let uploadedPath: string | null = null;
+  let uploadedPaths: string[] = [];
   let supabase: ReturnType<typeof getSupabaseAdmin> | null = null;
 
   try {
@@ -479,66 +353,16 @@ export async function POST(request: NextRequest) {
     }
 
     const posterBuffer = Buffer.from(await poster.arrayBuffer());
-
-    const dimensions = getImageDimensions(
-      posterBuffer,
-      poster.type
-    );
-
-    if (
-      !dimensions ||
-      dimensions.width < 1 ||
-      dimensions.height < 1
-    ) {
-      return json({
-        error: "File poster tidak valid atau tidak dapat dibaca.",
-      }, 400);
+    let posterAssets;
+    try {
+      posterAssets = await uploadEventPosterAssets(supabase, posterBuffer, poster.type);
+      uploadedPaths = posterAssets.uploadedPaths;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const invalid = message.includes("tidak valid") || message.includes("Rasio poster");
+      return json({ error: invalid ? message : "Gagal memproses atau mengunggah poster event." }, invalid ? 400 : 500);
     }
-
-    const ratio = dimensions.width / dimensions.height;
-    const allowedRatios = [3 / 4, 1, 4 / 5, 9 / 16];
-
-    if (
-      !allowedRatios.some(
-        (allowed) => Math.abs(ratio - allowed) <= 0.02
-      )
-    ) {
-      return json({
-        error: "Rasio poster harus 3:4, 1:1, 4:5, atau 9:16.",
-      }, 400);
-    }
-
-    const extension =
-      poster.type === "image/jpeg"
-        ? "jpg"
-        : poster.type === "image/png"
-          ? "png"
-          : "webp";
-
-    uploadedPath = `events/${randomUUID()}.${extension}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from(POSTER_BUCKET)
-      .upload(uploadedPath, posterBuffer, {
-        upsert: false,
-        cacheControl: "31536000",
-        contentType: poster.type,
-      });
-
-    if (uploadError) {
-      console.error("Event poster upload error:", uploadError);
-      uploadedPath = null;
-
-      return json({
-        error: "Gagal mengunggah poster event.",
-      }, 500);
-    }
-
-    const { data: publicUrlData } = supabase.storage
-      .from(POSTER_BUCKET)
-      .getPublicUrl(uploadedPath);
-
-    const posterUrl = publicUrlData.publicUrl;
+    const posterUrl = posterAssets.posterUrl;
 
     const payload = {
       organizer_id: user.id,
@@ -546,6 +370,8 @@ export async function POST(request: NextRequest) {
       slug: slugify(title),
       description,
       poster_url: posterUrl,
+      poster_thumbnail_url: posterAssets.thumbnailUrl,
+      poster_optimized_url: posterAssets.optimizedUrl,
       categories,
       province,
       city,
@@ -577,16 +403,16 @@ export async function POST(request: NextRequest) {
     if (insertError || !event) {
       console.error("Create event insert error:", insertError);
 
-      if (uploadedPath) {
+      if (uploadedPaths.length > 0) {
         const { error: cleanupError } = await supabase.storage
           .from(POSTER_BUCKET)
-          .remove([uploadedPath]);
+          .remove(uploadedPaths);
 
         if (cleanupError) {
           console.error("Event poster cleanup error:", cleanupError);
         }
 
-        uploadedPath = null;
+        uploadedPaths = [];
       }
 
       return json({
@@ -598,10 +424,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Create event API error:", error);
 
-    if (supabase && uploadedPath) {
+    if (supabase && uploadedPaths.length > 0) {
       const { error: cleanupError } = await supabase.storage
         .from(POSTER_BUCKET)
-        .remove([uploadedPath]);
+        .remove(uploadedPaths);
 
       if (cleanupError) {
         console.error("Event poster cleanup error:", cleanupError);
