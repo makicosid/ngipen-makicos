@@ -1180,6 +1180,7 @@ useEffect(() => {
   // Sinkronkan statistik dan daftar event Admin dari server tanpa reload halaman.
   const refreshAdminEventStats = useCallback(async () => {
     if (currentRole !== "admin") return;
+    setEventLocationStatsLoading(true);
     try {
       const [statsResponse, eventsResponse] = await Promise.all([
         fetch("/api/admin/event-location-stats", { method: "GET", credentials: "include", cache: "no-store" }),
@@ -1202,6 +1203,8 @@ useEffect(() => {
     } catch (error) {
       console.error("Gagal memperbarui statistik event:", error);
       setEventLocationStatsError(error instanceof Error ? error.message : "Gagal memperbarui statistik event.");
+    } finally {
+      setEventLocationStatsLoading(false);
     }
   }, [currentRole]);
 
