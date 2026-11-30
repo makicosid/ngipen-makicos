@@ -5555,8 +5555,8 @@ const shareEvent = async (event: Event) => {
                           <div className="mb-4 rounded-xl border border-gray-100 p-3 dark:border-gray-800 sm:p-4">
                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <h4 className="text-sm font-bold text-gray-900 dark:text-white">Komposisi Semua Event</h4>
-                                <p className="text-[11px] text-gray-500">Distribusi seluruh event berdasarkan status moderasi</p>
+                                <h4 className="text-sm font-bold text-gray-900 dark:text-white">Status Moderasi Semua Event</h4>
+                                <p className="text-[11px] text-gray-500">Ringkasan Approved, Pending, Rejected, dan Hidden. Diagram lokasi di bawah khusus event Approved.</p>
                               </div>
                               <span className="text-xs font-semibold text-gray-500">{total.toLocaleString("id-ID")} event</span>
                             </div>
