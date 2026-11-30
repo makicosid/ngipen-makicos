@@ -78,40 +78,55 @@ export async function GET(request: NextRequest) {
       end_time: string | null;
     };
 
-    // Read every database row in bounded batches. Keyset pagination by the
-    // unique UUID primary key avoids the offset-pagination gaps/duplicates
-    // that can occur when events are inserted or deleted during a long read.
-    const allRows: EventStatsRow[] = [];
+    // Read the exact database population first, then fetch every row in
+    // deterministic ranges. Verify the fetched row count before aggregating
+    // so a partial read can never be presented as a complete statistic.
     const pageSize = 500;
-    let lastId: string | null = null;
+    let allRows: EventStatsRow[] = [];
+    let expectedCount = 0;
+    let readComplete = false;
 
-    for (;;) {
-      let query = supabase
+    for (let attempt = 0; attempt < 2 && !readComplete; attempt += 1) {
+      const { count, error: countError } = await supabase
         .from("events")
-        .select("id,province,city,moderation_status,is_hidden,start_date,end_date,start_time,end_time")
-        .order("id", { ascending: true })
-        .limit(pageSize);
+        .select("id", { count: "exact", head: true });
 
-      if (lastId) query = query.gt("id", lastId);
-
-      const { data, error } = await query;
-      if (error) {
-        console.error("Admin location stats query error:", error);
-        return json({ error: "Gagal mengambil statistik lokasi event." }, 500);
+      if (countError || count === null) {
+        console.error("Admin location stats count query error:", countError);
+        return json({ error: "Gagal menghitung seluruh data event." }, 500);
       }
 
-      const rows = (data || []) as EventStatsRow[];
-      if (rows.length === 0) break;
+      expectedCount = count;
+      const rowsForAttempt: EventStatsRow[] = [];
 
-      allRows.push(...rows);
-      const nextLastId = rows[rows.length - 1]?.id;
-      if (!nextLastId || nextLastId === lastId) {
-        console.error("Admin location stats pagination did not advance.");
-        return json({ error: "Sinkronisasi data event tidak dapat dilanjutkan." }, 500);
+      for (let from = 0; from < expectedCount; from += pageSize) {
+        const to = Math.min(from + pageSize - 1, expectedCount - 1);
+        const { data, error } = await supabase
+          .from("events")
+          .select("id,province,city,moderation_status,is_hidden,start_date,end_date,start_time,end_time")
+          .order("id", { ascending: true })
+          .range(from, to);
+
+        if (error) {
+          console.error("Admin location stats query error:", error);
+          return json({ error: "Gagal mengambil statistik lokasi event." }, 500);
+        }
+
+        rowsForAttempt.push(...((data || []) as EventStatsRow[]));
       }
-      lastId = nextLastId;
 
-      if (rows.length < pageSize) break;
+      // A count/read race or incomplete page is retried once. Do not silently
+      // aggregate an incomplete dataset and report it as the full event count.
+      allRows = rowsForAttempt;
+      readComplete = rowsForAttempt.length === expectedCount;
+    }
+
+    if (!readComplete) {
+      console.error("Admin location stats incomplete read:", {
+        expectedCount,
+        receivedCount: allRows.length,
+      });
+      return json({ error: "Data statistik belum terbaca lengkap. Silakan perbarui kembali." }, 503);
     }
 
     type CityStats = {
