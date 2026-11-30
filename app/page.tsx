@@ -4861,7 +4861,7 @@ const shareEvent = async (event: Event) => {
                   >
                     {event.poster_url && (
                       <img
-                        src={event.poster_url}
+                        src={event.poster_thumbnail_url || event.poster_url}
                         alt={event.title}
                        className="block h-auto w-full object-contain"
                       />
@@ -5175,13 +5175,13 @@ const shareEvent = async (event: Event) => {
                         {event.poster_url ? (
                           <>
                             <img
-                              src={event.poster_url}
+                              src={event.poster_thumbnail_url || event.poster_url}
                               alt=""
                               aria-hidden="true"
                               className="absolute inset-0 hidden h-full w-full scale-110 object-cover opacity-45 blur-md md:block"
                             />
                             <img
-                              src={event.poster_url}
+                              src={event.poster_thumbnail_url || event.poster_url}
                               alt={`Poster ${event.title}`}
                               loading="lazy"
                               draggable={false}
@@ -5880,7 +5880,7 @@ const shareEvent = async (event: Event) => {
                         <div className="relative aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800">
                           {event.poster_url ? (
                             <img
-                              src={event.poster_url}
+                              src={event.poster_thumbnail_url || event.poster_url}
                               alt={`Poster ${event.title}`}
                               loading="lazy"
                               className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
