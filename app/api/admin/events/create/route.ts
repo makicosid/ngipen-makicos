@@ -105,7 +105,7 @@ function getImageDimensions(buffer: Buffer, mimeType: string): { width: number; 
 }
 
 function isValidDate(value: string) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
@@ -158,7 +158,7 @@ export async function POST(request: NextRequest) {
     if (!city || city.length > 100) return json({ success: false, error: "Kota/kabupaten wajib diisi (maksimal 100 karakter)." }, 400);
     if (!venue || venue.length > 300) return json({ success: false, error: "Alamat/tempat acara wajib diisi (maksimal 300 karakter)." }, 400);
     if (!isValidDate(startDate) || !isValidDate(endDate) || endDate < startDate) return json({ success: false, error: "Tanggal event tidak valid." }, 400);
-    if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(startTime) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(endTime)) return json({ success: false, error: "Jam event tidak valid." }, 400);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) return json({ success: false, error: "Jam event tidak valid." }, 400);
     if (ticketType !== "Gratis" && ticketType !== "Berbayar") return json({ success: false, error: "Jenis tiket tidak valid." }, 400);
     if (ticketType === "Berbayar" && !ticketUrl) return json({ success: false, error: "Link tiket wajib untuk event berbayar." }, 400);
     if (![ticketUrl, registrationUrl, socialLink].every(isValidUrl)) return json({ success: false, error: "Link harus menggunakan http:// atau https:// yang valid." }, 400);
