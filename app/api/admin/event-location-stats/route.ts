@@ -127,6 +127,10 @@ export async function GET(request: NextRequest) {
       ) !== "completed"
     ).length;
 
+    // Completed Rejected records remain in the database, but are excluded
+    // from every moderation-statistics total, including the overall total.
+    const completedRejectedCount = rejectedEvents.length - rejectedActiveCount;
+
     const statusTotals = {
       ...statistics.statusTotals,
       rejected: rejectedActiveCount,
@@ -137,7 +141,12 @@ export async function GET(request: NextRequest) {
       Number(statusTotals.rejected || 0) +
       Number(statusTotals.hidden || 0);
 
-    return json({ ...statistics, statusTotals });
+    const totalEvents = Math.max(
+      0,
+      Number(statistics.totalEvents || 0) - completedRejectedCount
+    );
+
+    return json({ ...statistics, totalEvents, statusTotals });
   } catch (error) {
     console.error("Admin location stats API error:", error);
     return json({ error: "Terjadi kesalahan pada server." }, 500);
