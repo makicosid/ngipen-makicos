@@ -20,12 +20,12 @@ function getSupabaseAdmin() {
 }
 
 function normalizeLocation(value: unknown) {
-  const cleaned = String(value ?? "").trim().replace(/\\s+/g, " ");
+  const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
   return cleaned ? cleaned.toLocaleLowerCase("id-ID") : "";
 }
 
 function displayLocation(value: unknown) {
-  const cleaned = String(value ?? "").trim().replace(/\\s+/g, " ");
+  const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!cleaned) return "";
   return cleaned.toLocaleLowerCase("id-ID").replace(/(^|[ -])([a-z])/g, (_match, separator, letter) => separator + letter.toLocaleUpperCase("id-ID"));
 }
