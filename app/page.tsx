@@ -5722,7 +5722,11 @@ const shareEvent = async (event: Event) => {
 {(["Upcoming", "Ongoing", "Completed"] as const).map((status) => (
   <button
     key={status}
-    onClick={() => setEventStatusTab(status)}
+    onClick={() => {
+      // Pilihan status membatalkan filter Minggu Ini khusus Admin.
+      if (currentRole === "admin") setShowThisWeekOnly(false);
+      setEventStatusTab(status);
+    }}
     className={`rounded-full px-4 py-2 text-sm font-bold ${
       eventStatusTab === status
         ? "bg-red-600 text-white"
