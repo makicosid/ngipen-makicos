@@ -1065,6 +1065,7 @@ const resumeWeekCarouselSoon = () => {
 
  const [adminTab, setAdminTab] =
     useState<"moderation" | "users" | "rentals" | "cleanup" | "push" | "advertising">("moderation");
+  const [adminHomeTab, setAdminHomeTab] = useState<"dashboard" | "event-statistics">("dashboard");
   const [adminEventTab, setAdminEventTab] = useState<
     "Pending" | "Approved" | "Rejected" | "Sponsored" | "Completed" | "Hidden"
   >("Pending");
@@ -4268,7 +4269,12 @@ const shareEvent = async (event: Event) => {
               )}
 
               <button
-                onClick={() => setMobileOpen((open) => !open)}
+                onClick={() => {
+                  if ((currentRole === "guest" || currentRole === "user") && !mobileOpen) {
+                    setIsFabExpanded(false);
+                  }
+                  setMobileOpen((open) => !open);
+                }}
                 aria-label="Buka navigasi"
                 aria-expanded={mobileOpen}
                 className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 text-xl dark:border-gray-700"
@@ -4368,7 +4374,7 @@ const shareEvent = async (event: Event) => {
         {!isFooterVisible && (
           <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[65] flex flex-col items-end gap-3 md:hidden">
             {isFabExpanded && (
-              <nav aria-label="Menu cepat" className="flex max-h-[58vh] min-w-[220px] flex-col items-stretch gap-0 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-[0_12px_40px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:border-gray-700 dark:bg-gray-900/95">
+              <nav aria-label="Menu cepat" className="flex max-h-[58vh] min-w-[220px] flex-col divide-y divide-red-600 items-stretch gap-0 overflow-y-auto rounded-2xl border border-gray-200 bg-white/95 p-2 shadow-[0_12px_40px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:divide-white dark:border-gray-700 dark:bg-gray-900/95">
                 {([
                   { id: "profile", label: currentRole === "admin" ? "Panel Admin" : currentRole === "guest" ? "Login / Profil" : "Profil", icon: "user" },
                   ...(currentRole === "user" ? [{ id: "saved", label: "Kalender Saya", icon: "calendar" }] : []),
@@ -4416,9 +4422,9 @@ const shareEvent = async (event: Event) => {
                     if (currentRole === "guest") setShowLoginUser(true);
                     else if (currentRole === "admin") setShowAdmin(true);
                     else setShowUserProfile(true);
-                  }} className="flex w-full items-center gap-2 rounded-lg border-b border-gray-100 px-3 py-2.5 text-left text-sm font-semibold text-gray-700 transition last:border-b-0 hover:bg-red-50 hover:text-red-700 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-800">
+                  }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-gray-700 transition hover:bg-red-50 hover:text-red-700 dark:text-gray-100 dark:hover:bg-gray-800">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-lg text-red-700 dark:bg-red-950/50 dark:text-red-300">
-                      {item.icon === "home" ? "⌂" : item.icon === "search" ? "⌕" : item.icon === "costume" ? "衣" : item.icon === "ads" ? "↗" : item.icon === "upload" ? "＋" : item.icon === "calendar" ? "▦" : "♙"}
+                      {item.icon === "home" ? "⌂" : item.icon === "search" ? "⌕" : item.icon === "costume" ? "衣" : item.icon === "ads" ? "↗" : item.icon === "upload" ? "＋" : item.icon === "calendar" ? "▦" : item.icon === "star" ? "🎭" : "♙"}
                     </span>
                     <span className={item.id === "ads-promote" ? "font-black tracking-wide text-red-700 dark:text-red-300" : ""}>{item.label}</span>
                   </button>
@@ -4426,7 +4432,12 @@ const shareEvent = async (event: Event) => {
               </nav>
             )}
             <button type="button" aria-label={isFabExpanded ? "Tutup menu cepat" : "Buka menu cepat"} aria-expanded={isFabExpanded}
-              onClick={() => setIsFabExpanded((open) => !open)}
+              onClick={() => {
+                if ((currentRole === "guest" || currentRole === "user") && !isFabExpanded) {
+                  setMobileOpen(false);
+                }
+                setIsFabExpanded((open) => !open);
+              }}
               className="flex h-14 w-14 items-center justify-center rounded-full bg-[#bb212d] text-3xl font-light text-white shadow-[0_8px_28px_rgba(187,33,45,0.42)] ring-4 ring-white/80 transition-transform duration-200 hover:scale-105 active:scale-95 dark:ring-gray-900/80">
               <span className={isFabExpanded ? "rotate-45 transition-transform" : "transition-transform"}>＋</span>
             </button>
@@ -5254,6 +5265,32 @@ const shareEvent = async (event: Event) => {
             {/* PANEL ADMIN */}
             {currentRole === "admin" && (
               <section className="mx-auto max-w-[1400px] px-4 pb-8">
+                <div className="mb-4 rounded-xl border border-gray-200 bg-white p-1.5 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+                  <div className="grid grid-cols-2 gap-1" role="tablist" aria-label="Navigasi Dashboard Admin">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminHomeTab === "dashboard"}
+                      onClick={() => setAdminHomeTab("dashboard")}
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm font-bold transition-colors duration-200 ${adminHomeTab === "dashboard" ? "bg-red-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}
+                    >
+                      <span aria-hidden="true">▦</span>
+                      Dashboard
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminHomeTab === "event-statistics"}
+                      onClick={() => setAdminHomeTab("event-statistics")}
+                      className={`flex items-center justify-center gap-2 rounded-lg px-3 py-3 text-sm font-bold transition-colors duration-200 ${adminHomeTab === "event-statistics" ? "bg-red-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"}`}
+                    >
+                      <span aria-hidden="true">▥</span>
+                      Statistik Event
+                    </button>
+                  </div>
+                </div>
+                {adminHomeTab === "dashboard" && (
+                <div key="admin-dashboard" className="admin-tab-fade-slide">
                 <div className="rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/30">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -5273,21 +5310,6 @@ const shareEvent = async (event: Event) => {
                     </button>
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-white p-4 dark:bg-gray-900">
-                      <p className="text-xs text-gray-500">Total event</p>
-                      <p className="mt-1 text-2xl font-black">
-                        {events.length}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-white p-4 dark:bg-gray-900">
-                      <p className="text-xs text-gray-500">Event sponsor</p>
-                      <p className="mt-1 text-2xl font-black">
-                        {sponsoredCount}
-                      </p>
-                    </div>
-                  </div>
                   <div className="mt-3 overflow-hidden rounded-xl border border-red-100 bg-white dark:border-red-900/50 dark:bg-gray-900">
                     <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -5430,9 +5452,22 @@ const shareEvent = async (event: Event) => {
                     );
                   })()}
                 </div>
+                </div>
+                )}
 
-                
-                <section className="mt-4 rounded-xl border border-red-100 bg-white p-4 dark:border-red-900/50 dark:bg-gray-900 sm:p-5">
+                {adminHomeTab === "event-statistics" && (
+                <div key="admin-event-statistics" className="admin-tab-fade-slide">
+                <section className="mt-0 rounded-xl border border-red-100 bg-white p-4 dark:border-red-900/50 dark:bg-gray-900 sm:p-5">
+                  <div className="mb-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/40 sm:p-4">
+                      <p className="text-xs text-gray-500">Total event</p>
+                      <p className="mt-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white">{Number(eventLocationStats?.totalEvents ?? events.length).toLocaleString("id-ID")}</p>
+                    </div>
+                    <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/40 sm:p-4">
+                      <p className="text-xs text-gray-500">Event sponsor</p>
+                      <p className="mt-1 text-2xl font-black tabular-nums text-gray-900 dark:text-white">{sponsoredCount.toLocaleString("id-ID")}</p>
+                    </div>
+                  </div>
                   <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-black text-gray-900 dark:text-white">Statistik Event Berdasarkan Lokasi</h3>
@@ -5633,6 +5668,9 @@ const shareEvent = async (event: Event) => {
                     </>
                   )}
                 </section>
+                </div>
+                )}
+
               </section>
             )}
 
@@ -9428,7 +9466,7 @@ accept="image/jpeg,image/png,image/webp"
                 <div className="col-span-2 border-t border-gray-200 pt-4 text-xs leading-relaxed sm:col-span-3 lg:col-span-1 lg:border-t-0 lg:pt-0 lg:text-right">
                   <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400 lg:flex-col lg:items-end lg:gap-0">
                     <span>© 2026 NGIPEN</span>
-                    <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500">v 1.3.6</span>
+                    <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500">v 1.3.8</span>
                   </div>
                 </div>
               </div>
