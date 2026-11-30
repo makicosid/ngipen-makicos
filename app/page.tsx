@@ -1177,20 +1177,50 @@ useEffect(() => {
   return () => { cancelled = true; };
 }, [currentRole]);
 
-  // Fetch statistik di latar belakang tanpa reload halaman.
-  const refreshAdminEventStats = async () => {
+  // Sinkronkan statistik dan daftar event Admin dari server tanpa reload halaman.
+  const refreshAdminEventStats = useCallback(async () => {
     if (currentRole !== "admin") return;
     try {
-      const response = await fetch("/api/admin/event-location-stats", { method: "GET", credentials: "include", cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || "Gagal memperbarui statistik event.");
-      setEventLocationStats(result);
+      const [statsResponse, eventsResponse] = await Promise.all([
+        fetch("/api/admin/event-location-stats", { method: "GET", credentials: "include", cache: "no-store" }),
+        fetch("/api/events", { method: "GET", credentials: "include", cache: "no-store" }),
+      ]);
+      const [statsResult, eventsResult] = await Promise.all([
+        statsResponse.json(),
+        eventsResponse.json(),
+      ]);
+      if (!statsResponse.ok || !statsResult.success) {
+        throw new Error(statsResult.error || "Gagal memperbarui statistik event.");
+      }
+      if (!eventsResponse.ok || !Array.isArray(eventsResult.events)) {
+        throw new Error(eventsResult.error || "Gagal memperbarui daftar event Admin.");
+      }
+      setEventLocationStats(statsResult);
+      setEvents(eventsResult.events as Event[]);
+      setSponsoredCount((eventsResult.events as Event[]).filter((event) => event.is_sponsored).length);
       setEventLocationStatsError("");
     } catch (error) {
       console.error("Gagal memperbarui statistik event:", error);
       setEventLocationStatsError(error instanceof Error ? error.message : "Gagal memperbarui statistik event.");
     }
-  };
+  }, [currentRole]);
+
+  // Perbarui data saat Admin kembali ke tab, membuka kembali halaman, atau tetap
+  // berada di dashboard. Ini juga menangkap event yang diunggah oleh User lain.
+  useEffect(() => {
+    if (currentRole !== "admin") return;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshAdminEventStats();
+    };
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    const intervalId = window.setInterval(refreshWhenVisible, 60_000);
+    return () => {
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      window.clearInterval(intervalId);
+    };
+  }, [currentRole, refreshAdminEventStats]);
 
   const renderLocationDistributionDonut = (title: string, subtitle: string, items: Array<{ label: string; value: number }>) => {
     const sortedItems = items.filter((item) => item.value > 0).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, "id"));
@@ -5475,7 +5505,12 @@ const shareEvent = async (event: Event) => {
                       <h3 className="text-sm font-black text-gray-900 dark:text-white">Statistik Event Berdasarkan Lokasi</h3>
                       <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Persebaran seluruh event berdasarkan provinsi, kota, dan jadwal.</p>
                     </div>
-                    {eventLocationStats && <div className="text-right text-xs text-gray-500">{eventLocationStats.provinceCount} provinsi · {Number(eventLocationStats.totalEvents).toLocaleString("id-ID")} event</div>}
+                    <div className="flex items-center gap-2">
+                      {eventLocationStats && <div className="text-right text-xs text-gray-500">{eventLocationStats.provinceCount} provinsi · {Number(eventLocationStats.totalEvents).toLocaleString("id-ID")} event</div>}
+                      <button type="button" onClick={() => void refreshAdminEventStats()} disabled={eventLocationStatsLoading} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 transition hover:border-red-300 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-200 dark:hover:border-red-800 dark:hover:text-red-300">
+                        {eventLocationStatsLoading ? "Memperbarui..." : "Perbarui"}
+                      </button>
+                    </div>
                   </div>
                   {eventLocationStatsLoading ? (
                     <p className="py-8 text-center text-sm text-gray-500">Memuat statistik lokasi...</p>
