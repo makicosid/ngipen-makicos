@@ -89,7 +89,55 @@ export async function GET(request: NextRequest) {
       return json({ error: "Format statistik event dari database tidak valid." }, 500);
     }
 
-    return json(statistics);
+    // Keep the Rejected statistic aligned with the Admin moderation tab:
+    // rejected events are counted only while they are Upcoming or Ongoing.
+    // Use pagination so the count is not affected by PostgREST row limits.
+    const rejectedEvents: Array<{
+      start_date: string | null;
+      end_date: string | null;
+      start_time: string | null;
+      end_time: string | null;
+    }> = [];
+    const pageSize = 1000;
+    for (let from = 0; ; from += pageSize) {
+      const { data: rejectedPage, error: rejectedError } = await supabase
+        .from("events")
+        .select("start_date, end_date, start_time, end_time")
+        .eq("moderation_status", "Rejected")
+        .range(from, from + pageSize - 1);
+
+      if (rejectedError) {
+        console.error("Admin rejected event count error:", rejectedError);
+        return json({ error: "Gagal menghitung event Rejected yang masih aktif." }, 500);
+      }
+
+      const rows = rejectedPage ?? [];
+      rejectedEvents.push(...rows);
+      if (rows.length < pageSize) break;
+    }
+
+    const now = Date.now();
+    const rejectedActiveCount = rejectedEvents.filter((event) =>
+      getEventTimeStatus(
+        event.start_date,
+        event.end_date,
+        event.start_time,
+        event.end_time,
+        now
+      ) !== "completed"
+    ).length;
+
+    const statusTotals = {
+      ...statistics.statusTotals,
+      rejected: rejectedActiveCount,
+    };
+    statusTotals.total =
+      Number(statusTotals.approved || 0) +
+      Number(statusTotals.pending || 0) +
+      Number(statusTotals.rejected || 0) +
+      Number(statusTotals.hidden || 0);
+
+    return json({ ...statistics, statusTotals });
   } catch (error) {
     console.error("Admin location stats API error:", error);
     return json({ error: "Terjadi kesalahan pada server." }, 500);
