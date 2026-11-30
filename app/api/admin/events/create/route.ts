@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomUUID } from "crypto";
-import { uploadEventPosterAssets } from "@/lib/event-poster";
+import { uploadEventPosterAssets } from "../../../../../lib/event-poster";
 
 export const runtime = "nodejs";
 
