@@ -1217,11 +1217,9 @@ useEffect(() => {
     };
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
-    const intervalId = window.setInterval(refreshWhenVisible, 60_000);
     return () => {
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
-      window.clearInterval(intervalId);
     };
   }, [currentRole, refreshAdminEventStats]);
 
@@ -5572,13 +5570,13 @@ const shareEvent = async (event: Event) => {
                       })()}
                       <div className="mb-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
                         {renderLocationDistributionDonut(
-                          "Distribusi Event Semua Provinsi",
-                          "Perbandingan jumlah event di setiap provinsi",
+                          "Distribusi Event Approved Semua Provinsi",
+                          "Jumlah event yang sudah disetujui admin di setiap provinsi",
                           (eventLocationStats?.provinces || []).map((province: any) => ({ label: province.name, value: Number(province.total || 0) }))
                         )}
                         {renderLocationDistributionDonut(
-                          "Distribusi Event Semua Kota",
-                          "Setiap kota dibedakan berdasarkan provinsinya",
+                          "Distribusi Event Approved Semua Kota",
+                          "Jumlah event Approved di setiap kota, dibedakan berdasarkan provinsi",
                           (eventLocationStats?.provinces || []).flatMap((province: any) =>
                             (province.cities || []).map((city: any) => ({ label: `${city.name}, ${province.name}`, value: Number(city.total || 0) }))
                           )
@@ -5587,8 +5585,8 @@ const shareEvent = async (event: Event) => {
                       <div className="rounded-xl border border-gray-100 p-3 dark:border-gray-800 sm:p-4">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <h4 className="text-sm font-bold text-gray-900 dark:text-white">Jumlah Event per Provinsi</h4>
-                            <span className="text-[11px] text-gray-500">Pilih batang untuk melihat detail</span>
+                            <h4 className="text-sm font-bold text-gray-900 dark:text-white">Jumlah Event Approved per Provinsi</h4>
+                            <span className="text-[11px] text-gray-500">Hanya event Approved; pilih batang untuk melihat poster dan detail</span>
                           </div>
                           <label className="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-gray-300">
                             Tampilkan
@@ -5630,6 +5628,8 @@ const shareEvent = async (event: Event) => {
                       {selectedStatsProvince ? (() => {
                         const provinceStats = (eventLocationStats?.provinces || []).find((item: any) => item.name === selectedStatsProvince);
                         const provinceEvents = events.filter((event) =>
+                          event.moderation_status === "Approved" &&
+                          !event.is_hidden &&
                           String(event.province || "").trim().replace(/\\s+/g, " ").toLocaleLowerCase("id-ID") === selectedStatsProvince.trim().replace(/\\s+/g, " ").toLocaleLowerCase("id-ID")
                         );
                         const cityGroups = new Map<string, { name: string; events: Event[] }>();
@@ -5648,24 +5648,23 @@ const shareEvent = async (event: Event) => {
                           return String(a.start_date).localeCompare(String(b.start_date)) || String(a.start_time || "").localeCompare(String(b.start_time || ""));
                         };
                         const sortedCities = Array.from(cityGroups.values()).sort((a, b) => a.name.localeCompare(b.name, "id"));
-                        const statusCounts = {
-                          approved: Number(provinceStats?.approved ?? 0),
-                          pending: Number(provinceStats?.pending ?? 0),
-                          rejected: Number(provinceStats?.rejected ?? 0),
-                          hidden: Number(provinceStats?.hidden ?? 0),
+                        const timeCounts = {
+                          upcoming: Number(provinceStats?.upcoming ?? 0),
+                          ongoing: Number(provinceStats?.ongoing ?? 0),
+                          completed: Number(provinceStats?.completed ?? 0),
                         };
                         return (
                           <div id="admin-stats-location-detail" className="mt-4 scroll-mt-24 rounded-xl border border-red-100 bg-gray-50/70 p-3 dark:border-red-900/40 dark:bg-gray-950/30 sm:p-4">
                             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                              <div><h4 className="text-base font-black text-gray-900 dark:text-white">{selectedStatsProvince}</h4><p className="text-xs text-gray-500">{provinceStats?.cities?.length || 0} kota terdata</p></div>
+                              <div><h4 className="text-base font-black text-gray-900 dark:text-white">{selectedStatsProvince}</h4><p className="text-xs text-gray-500">Poster event Approved · {sortedCities.length} kota terdata</p></div>
                               <div className="text-right"><strong className="text-2xl tabular-nums text-[#B42335]">{provinceStats?.total ?? provinceEvents.length}</strong><p className="text-[10px] text-gray-500">Total event</p></div>
                             </div>
                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                               {[
-                                { label: "Approved", value: statusCounts.approved, style: "text-green-700 dark:text-green-300" },
-                                { label: "Pending", value: statusCounts.pending, style: "text-amber-700 dark:text-amber-300" },
-                                { label: "Rejected", value: statusCounts.rejected, style: "text-red-700 dark:text-red-300" },
-                                { label: "Hidden", value: statusCounts.hidden, style: "text-gray-700 dark:text-gray-300" },
+                                { label: "Approved", value: Number(provinceStats?.approved ?? 0), style: "text-green-700 dark:text-green-300" },
+                                { label: "Upcoming / Mendatang", value: timeCounts.upcoming, style: "text-blue-700 dark:text-blue-300" },
+                                { label: "Ongoing", value: timeCounts.ongoing, style: "text-amber-700 dark:text-amber-300" },
+                                { label: "Completed / Selesai", value: timeCounts.completed, style: "text-gray-700 dark:text-gray-300" },
                               ].map((item) => <div key={item.label} className="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"><strong className={`block text-lg tabular-nums ${item.style}`}>{item.value}</strong><span className="text-[10px] text-gray-500">{item.label}</span></div>)}
                             </div>
                             <div className="mt-4 space-y-4">
@@ -5677,9 +5676,9 @@ const shareEvent = async (event: Event) => {
                                   </div>
                                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                                     {city.events.sort(compareEvents).map((event) => {
-                                      const hidden = Boolean(event.is_hidden) || event.moderation_status === "Hidden";
-                                      const statusLabel = hidden ? "Hidden" : event.moderation_status;
-                                      const statusClass = statusLabel === "Approved" ? "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-300" : statusLabel === "Pending" ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : statusLabel === "Rejected" ? "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300" : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
+                                      const timeStatus = getTimeStatus(event);
+                                      const statusLabel = timeStatus === "Upcoming" ? "Upcoming · Mendatang" : timeStatus === "Ongoing" ? "Ongoing · Berlangsung" : "Completed · Selesai";
+                                      const statusClass = timeStatus === "Upcoming" ? "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300" : timeStatus === "Ongoing" ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" : "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
                                       return (
                                         <button key={event.id} type="button" onClick={() => void openEvent(event)} className="group min-w-0 overflow-hidden rounded-lg border border-gray-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-red-500 dark:border-gray-800 dark:bg-gray-900">
                                           <div className="aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800">
