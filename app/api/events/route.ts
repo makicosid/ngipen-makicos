@@ -48,7 +48,7 @@ function getEventTimeStatus(event: any, now: number): EventTimeStatus {
 }
 
 function normalizeLocation(value: unknown) {
-  const cleaned = String(value ?? "").trim().replace(/\\s+/g, " ");
+  const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
   return cleaned ? cleaned.toLocaleLowerCase("id-ID") : "";
 }
 
