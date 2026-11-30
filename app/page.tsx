@@ -1216,19 +1216,17 @@ useEffect(() => {
     if (currentRole !== "admin") return;
 
     const channel = supabase
-      .channel("admin-event-statistics-sync")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "events" },
-        () => {
-          void refreshAdminEventStats();
-        }
-      )
+      .channel("ngipen-admin-event-stats", {
+        config: { private: false, broadcast: { self: false } },
+      })
+      .on("broadcast", { event: "event_stats_changed" }, () => {
+        // The database broadcasts only a generic change signal, never event
+        // rows. The authenticated Admin API remains the sole data source.
+        void refreshAdminEventStats();
+      })
       .subscribe((status, error) => {
         if (status === "SUBSCRIBED") {
-          // Fetch a fresh snapshot after the realtime connection is confirmed.
-          // This closes the race where the first page request finishes before
-          // the subscription becomes active and misses a just-created event.
+          // Reconcile after first connection and every successful reconnect.
           void refreshAdminEventStats();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.error("Realtime statistik event tidak tersambung:", status, error);
