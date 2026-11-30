@@ -1177,9 +1177,13 @@ useEffect(() => {
   return () => { cancelled = true; };
 }, [currentRole]);
 
+  // Prevent older concurrent responses from overwriting newer statistics.
+  const adminEventStatsRequestRef = useRef(0);
+
   // Sinkronkan statistik dan daftar event Admin dari server tanpa reload halaman.
   const refreshAdminEventStats = useCallback(async () => {
     if (currentRole !== "admin") return;
+    const requestId = ++adminEventStatsRequestRef.current;
     setEventLocationStatsLoading(true);
     try {
       const [statsResponse, eventsResponse] = await Promise.all([
@@ -1196,15 +1200,19 @@ useEffect(() => {
       if (!eventsResponse.ok || !Array.isArray(eventsResult.events)) {
         throw new Error(eventsResult.error || "Gagal memperbarui daftar event Admin.");
       }
+      if (requestId !== adminEventStatsRequestRef.current) return;
       setEventLocationStats(statsResult);
       setEvents(eventsResult.events as Event[]);
       setSponsoredCount((eventsResult.events as Event[]).filter((event) => event.is_sponsored).length);
       setEventLocationStatsError("");
     } catch (error) {
+      if (requestId !== adminEventStatsRequestRef.current) return;
       console.error("Gagal memperbarui statistik event:", error);
       setEventLocationStatsError(error instanceof Error ? error.message : "Gagal memperbarui statistik event.");
     } finally {
-      setEventLocationStatsLoading(false);
+      if (requestId === adminEventStatsRequestRef.current) {
+        setEventLocationStatsLoading(false);
+      }
     }
   }, [currentRole]);
 
@@ -1215,14 +1223,19 @@ useEffect(() => {
   useEffect(() => {
     if (currentRole !== "admin") return;
 
+    // Give the database transaction a brief moment to become visible before
+    // reading the aggregate. Multiple rapid signals are coalesced into one read.
+    let broadcastRefreshTimer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel("ngipen-admin-event-stats", {
         config: { private: false, broadcast: { self: false } },
       })
       .on("broadcast", { event: "event_stats_changed" }, () => {
-        // The database broadcasts only a generic change signal, never event
-        // rows. The authenticated Admin API remains the sole data source.
-        void refreshAdminEventStats();
+        if (broadcastRefreshTimer) clearTimeout(broadcastRefreshTimer);
+        broadcastRefreshTimer = setTimeout(() => {
+          broadcastRefreshTimer = null;
+          void refreshAdminEventStats();
+        }, 400);
       })
       .subscribe((status, error) => {
         if (status === "SUBSCRIBED") {
@@ -1234,6 +1247,7 @@ useEffect(() => {
       });
 
     return () => {
+      if (broadcastRefreshTimer) clearTimeout(broadcastRefreshTimer);
       void supabase.removeChannel(channel);
     };
   }, [currentRole, refreshAdminEventStats]);
