@@ -7,6 +7,7 @@ import AdminCleanupPanel from "./admin-cleanup-panel";
 import EventAttendance from "./event-attendance";
 import AdminPushPanel from "./admin-push-panel";
 import AdminAdvertisingPanel from "./admin-advertising-panel";
+import AdminAnnouncementPanel from "./admin-announcement-panel";
 import AdvertisingSlot from "../components/advertising-slot";
 import { pauseAdsForEventPosterUpload, resumeAdsAfterEventPosterUpload } from "../lib/ad-pause";
 import EventDateRangePicker from "../components/event-date-range-picker";
@@ -1066,7 +1067,7 @@ const resumeWeekCarouselSoon = () => {
   const [newTicketType, setNewTicketType] = useState<TicketType>("Gratis");
 
  const [adminTab, setAdminTab] =
-    useState<"moderation" | "users" | "rentals" | "cleanup" | "push" | "advertising">("moderation");
+    useState<"moderation" | "users" | "rentals" | "cleanup" | "push" | "advertising" | "announcement">("moderation");
   const [adminHomeTab, setAdminHomeTab] = useState<"dashboard" | "event-statistics">("dashboard");
   const [adminEventTab, setAdminEventTab] = useState<
     "Pending" | "Approved" | "Rejected" | "Sponsored" | "Completed" | "Hidden"
@@ -7347,6 +7348,17 @@ accept="image/jpeg,image/png,image/webp"
                     </button>
                     <button
                       type="button"
+                      onClick={() => setAdminTab("announcement")}
+                      className={`rounded-xl px-3 py-2 text-sm font-bold ${
+                        adminTab === "announcement"
+                          ? "bg-red-600 text-white"
+                          : "bg-gray-100 dark:bg-gray-800"
+                      }`}
+                    >
+                      Popup Announcement
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setAdminTab("push")}
                       className={`rounded-xl px-3 py-2 text-sm font-bold ${
                         adminTab === "push"
@@ -7892,6 +7904,8 @@ accept="image/jpeg,image/png,image/webp"
                     );
                   }}
                 />
+              ) : adminTab === "announcement" ? (
+                <AdminAnnouncementPanel />
               ) : adminTab === "push" ? (
                 <AdminPushPanel />
               ) : adminTab === "advertising" ? (
