@@ -1134,28 +1134,6 @@ useEffect(() => {
   refreshRentals();
 }, [currentRole]);
 
-// Muat ulang cakupan event Admin setelah role/session berhasil dipulihkan.
-useEffect(() => {
-  if (currentRole !== "admin") return;
-  let cancelled = false;
-  const loadAdminEvents = async () => {
-    try {
-      const response = await fetch("/api/events", { method: "GET", credentials: "include", cache: "no-store" });
-      const result = await response.json();
-      if (!response.ok || !Array.isArray(result.events)) throw new Error(result.error || "Gagal memuat data event Admin.");
-      if (!cancelled) {
-        const adminEvents = result.events as Event[];
-        setEvents(adminEvents);
-        setSponsoredCount(adminEvents.filter((event) => event.is_sponsored).length);
-      }
-    } catch (error) {
-      console.error("Gagal menyinkronkan daftar event Admin:", error);
-    }
-  };
-  loadAdminEvents();
-  return () => { cancelled = true; };
-}, [currentRole]);
-
 // Statistik event dimuat bersama daftar event melalui /api/events.
   // Keduanya selalu berasal dari snapshot data yang sama.
 
