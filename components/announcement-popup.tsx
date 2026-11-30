@@ -2,6 +2,14 @@
 
 import { useEffect, useState } from "react";
 
+// ============================================================
+// KONTROL POPUP ANNOUNCEMENT
+// true  = popup AKTIF
+// false = popup NONAKTIF
+// Ubah nilai ini saja untuk mematikan/menghidupkan popup.
+// ============================================================
+const ANNOUNCEMENT_ENABLED = true;
+
 const ANNOUNCEMENT = {
   title: "NGIPEN Sedang Mengalami Kendala",
   message:
@@ -37,7 +45,7 @@ export default function AnnouncementPopup() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [visible]);
 
-  if (!visible) return null;
+  if (!ANNOUNCEMENT_ENABLED || !visible) return null;
 
   return (
     <div
