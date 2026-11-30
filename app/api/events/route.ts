@@ -35,6 +35,107 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+type EventTimeStatus = "upcoming" | "ongoing" | "completed";
+
+function getEventTimeStatus(event: any, now: number): EventTimeStatus {
+  if (!event.start_date || !event.end_date) return "upcoming";
+  const start = new Date(`${event.start_date}T${event.start_time || "00:00:00"}+07:00`).getTime();
+  const end = new Date(`${event.end_date}T${event.end_time || "23:59:59"}+07:00`).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) return "upcoming";
+  if (now < start) return "upcoming";
+  if (now < end) return "ongoing";
+  return "completed";
+}
+
+function normalizeLocation(value: unknown) {
+  const cleaned = String(value ?? "").trim().replace(/\\s+/g, " ");
+  return cleaned ? cleaned.toLocaleLowerCase("id-ID") : "";
+}
+
+function displayLocation(value: string) {
+  return value.replace(/(^|[ -])([a-z])/g, (_match, separator, letter) =>
+    separator + letter.toLocaleUpperCase("id-ID")
+  );
+}
+
+function buildAdminEventStatistics(events: any[]) {
+  const now = Date.now();
+  const statusTotals = { total: 0, approved: 0, pending: 0, rejected: 0, hidden: 0 };
+  const approvedTimeTotals = { total: 0, upcoming: 0, ongoing: 0, completed: 0 };
+  type LocationCounts = { name: string; total: number; approved: number; upcoming: number; ongoing: number; completed: number };
+  const provinceMap = new Map<string, LocationCounts & { cities: Map<string, LocationCounts> }>();
+  const missingProvince = { total: 0, upcoming: 0, ongoing: 0, completed: 0 };
+  const missingCity = { total: 0, upcoming: 0, ongoing: 0, completed: 0 };
+
+  for (const event of events) {
+    const rawStatus = String(event.moderation_status || "").trim().toLowerCase();
+    const timeStatus = getEventTimeStatus(event, now);
+    const hidden = event.is_hidden === true || rawStatus === "hidden";
+    const bucket: "approved" | "pending" | "rejected" | "hidden" =
+      hidden ? "hidden" : rawStatus === "approved" ? "approved" : rawStatus === "rejected" ? "rejected" : "pending";
+
+    // Retain completed Rejected records, but exclude them from dashboard totals.
+    if (bucket === "rejected" && timeStatus === "completed") continue;
+    statusTotals[bucket] += 1;
+    statusTotals.total += 1;
+
+    if (bucket !== "approved" || hidden) continue;
+    approvedTimeTotals.total += 1;
+    approvedTimeTotals[timeStatus] += 1;
+
+    const provinceKey = normalizeLocation(event.province);
+    const cityKey = normalizeLocation(event.city);
+    if (!provinceKey) {
+      missingProvince.total += 1;
+      missingProvince[timeStatus] += 1;
+    }
+    if (!cityKey) {
+      missingCity.total += 1;
+      missingCity[timeStatus] += 1;
+    }
+
+    const provinceName = provinceKey ? displayLocation(provinceKey) : "Provinsi belum diisi";
+    const cityName = cityKey ? displayLocation(cityKey) : "Kota belum diisi";
+    const province = provinceMap.get(provinceKey) || {
+      name: provinceName, total: 0, approved: 0, upcoming: 0, ongoing: 0, completed: 0,
+      cities: new Map<string, LocationCounts>(),
+    };
+    province.total += 1;
+    province.approved += 1;
+    province[timeStatus] += 1;
+
+    const city = province.cities.get(cityKey) || {
+      name: cityName, total: 0, approved: 0, upcoming: 0, ongoing: 0, completed: 0,
+    };
+    city.total += 1;
+    city.approved += 1;
+    city[timeStatus] += 1;
+    province.cities.set(cityKey, city);
+    provinceMap.set(provinceKey, province);
+  }
+
+  const provinces = Array.from(provinceMap.values())
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id"))
+    .map((province) => ({
+      ...province,
+      cities: Array.from(province.cities.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id")),
+    }));
+  const missingLocations = [
+    ...(missingProvince.total ? [{ name: "Provinsi belum diisi", ...missingProvince, approved: missingProvince.total }] : []),
+    ...(missingCity.total ? [{ name: "Kota belum diisi", ...missingCity, approved: missingCity.total }] : []),
+  ];
+
+  return {
+    success: true,
+    totalEvents: statusTotals.total,
+    statusTotals,
+    approvedTimeTotals,
+    provinceCount: provinces.length,
+    provinces,
+    missingLocations,
+  };
+}
+
 async function hasValidAdminSession(
   request: NextRequest,
   supabase: ReturnType<typeof getSupabaseAdmin>
@@ -62,21 +163,30 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabaseAdmin();
     const isAdmin = await hasValidAdminSession(request, supabase);
 
-    let query = supabase
-      .from("events")
-      .select(EVENT_COLUMNS)
-      .order("created_at", { ascending: false });
+    // Admin list and statistics are generated from one complete dataset.
+    // Pagination prevents PostgREST's row limit from truncating the source.
+    const events: any[] = [];
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      let query = supabase
+        .from("events")
+        .select(EVENT_COLUMNS)
+        .order("created_at", { ascending: false })
+        .range(offset, offset + pageSize - 1);
 
-    if (!isAdmin) {
-  query = query
-    .eq("moderation_status", "Approved")
-    .eq("is_hidden", false);
-}
-    const { data: events, error } = await query;
+      if (!isAdmin) {
+        query = query
+          .eq("moderation_status", "Approved")
+          .eq("is_hidden", false);
+      }
 
-    if (error) {
-      console.error("Get events API error:", error);
-      return json({ error: "Gagal memuat data event." }, 500);
+      const { data: page, error } = await query;
+      if (error) {
+        console.error("Get events API error:", error);
+        return json({ error: "Gagal memuat data event." }, 500);
+      }
+      events.push(...(page || []));
+      if (!page || page.length < pageSize) break;
     }
 
     // Ambil identitas publik penyelenggara dari tabel users.
@@ -112,7 +222,11 @@ export async function GET(request: NextRequest) {
       organizer_avatar: organizerProfiles.get(String(event.organizer_id || ""))?.avatar_url || "",
     }));
 
-    return json({ success: true, events: safeEvents });
+    return json({
+      success: true,
+      events: safeEvents,
+      ...(isAdmin ? { statistics: buildAdminEventStatistics(events) } : {}),
+    });
   } catch (error) {
     console.error("Events API error:", error);
     return json({ error: "Terjadi kesalahan pada server." }, 500);
