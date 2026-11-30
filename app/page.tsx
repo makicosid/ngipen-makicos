@@ -5279,14 +5279,8 @@ const shareEvent = async (event: Event) => {
                     </button>
                   </div>
                 </div>
-                <style jsx>{`
-                  @keyframes adminTabFadeSlide {
-                    from { opacity: 0; transform: translateX(12px); }
-                    to { opacity: 1; transform: translateX(0); }
-                  }
-                `}</style>
                 {adminHomeTab === "dashboard" && (
-                <div key="admin-dashboard" style={{ animation: "adminTabFadeSlide 300ms ease-out" }}>
+                <div key="admin-dashboard" className="admin-tab-fade-slide">
                 <div className="rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/30">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -5452,7 +5446,7 @@ const shareEvent = async (event: Event) => {
                 )}
 
                 {adminHomeTab === "event-statistics" && (
-                <div key="admin-event-statistics" style={{ animation: "adminTabFadeSlide 300ms ease-out" }}>
+                <div key="admin-event-statistics" className="admin-tab-fade-slide">
                 <section className="mt-0 rounded-xl border border-red-100 bg-white p-4 dark:border-red-900/50 dark:bg-gray-900 sm:p-5">
                   <div className="mb-4 grid grid-cols-2 gap-3">
                     <div className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-950/40 sm:p-4">
