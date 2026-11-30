@@ -1,12 +1,12 @@
 import sharp from "sharp";
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "crypto";
 
 const BUCKET = "posters";
 const ALLOWED_RATIOS = [3 / 4, 1, 4 / 5, 9 / 16];
 
 export async function uploadEventPosterAssets(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient<any, "public", "public", any, any>,
   input: Buffer,
   mimeType: string
 ) {
