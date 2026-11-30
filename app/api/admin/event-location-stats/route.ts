@@ -81,7 +81,9 @@ export async function GET(request: NextRequest) {
     // Read the exact database population first, then fetch every row in
     // deterministic ranges. Verify the fetched row count before aggregating
     // so a partial read can never be presented as a complete statistic.
-    const pageSize = 500;
+    // Keep each request below the Supabase/PostgREST max_rows cap (which may be lower than 500).
+    // The exact-count + completeness check below ensures every event is fetched.
+    const pageSize = 50;
     let allRows: EventStatsRow[] = [];
     let expectedCount = 0;
     let readComplete = false;
