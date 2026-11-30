@@ -10,10 +10,15 @@ export async function uploadEventPosterAssets(
   input: Buffer,
   mimeType: string
 ) {
-  const metadata = await sharp(input, {
-    failOn: "error",
-    limitInputPixels: 40_000_000,
-  }).rotate().metadata();
+  let metadata;
+  try {
+    metadata = await sharp(input, {
+      failOn: "error",
+      limitInputPixels: 40_000_000,
+    }).rotate().metadata();
+  } catch {
+    throw new Error("File poster tidak valid atau tidak dapat dibaca.");
+  }
 
   if (
     !metadata.width ||
