@@ -3,6 +3,7 @@ import './globals.css';
 import type { Metadata } from 'next';
 import PwaServiceWorker from '../components/pwa-service-worker';
 import RouteTransition from '../components/route-transition';
+import AnnouncementPopup from '../components/announcement-popup';
 
 const BASE_URL = 'https://ngipen.my.id';
 
@@ -90,6 +91,7 @@ export default function RootLayout({
         />
 
         <RouteTransition>{children}</RouteTransition>
+        <AnnouncementPopup />
       </body>
     </html>
   );
