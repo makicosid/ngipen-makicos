@@ -2408,13 +2408,7 @@ const logout = async () => {
 
       setEvents((prev) => [result.event as Event, ...prev]);
       setSponsoredCount((prev) => prev + (result.event.is_sponsored ? 1 : 0));
-      try {
-        const statsResponse = await fetch("/api/admin/event-location-stats", { credentials: "include", cache: "no-store" });
-        const statsResult = await statsResponse.json();
-        if (statsResponse.ok && statsResult.success) setEventLocationStats(statsResult);
-      } catch (statsError) {
-        console.error("Gagal memperbarui statistik setelah upload Admin:", statsError);
-      }
+      await refreshAdminEventStats();
       setToast("Event berhasil dipublikasikan dan langsung berstatus Approved.");
       setEventFormOpen(false);
       setPosterFile(null);
@@ -2464,6 +2458,7 @@ const logout = async () => {
         throw new Error(result?.error || "Gagal menyimpan perubahan event.");
       }
       setEvents((prev) => prev.map((item) => item.id === editingApprovedEvent.id ? result.event as Event : item));
+      await refreshAdminEventStats();
       setEditingApprovedEvent(null);
       setAdminEditPoster(null);
       setToast("Informasi event berhasil diperbarui. Status persetujuan dan sponsor tetap.");
@@ -2497,6 +2492,7 @@ const logout = async () => {
       }
       const updatedIds = new Set((result.updatedEvents || []).map((event: Event) => String(event.id)));
       setEvents((prev) => prev.map((event) => updatedIds.has(String(event.id)) ? { ...event, moderation_status: "Approved" as ModStatus } : event));
+      await refreshAdminEventStats();
       setSelectedPendingEventIds([]);
       setToast(`${result.updated || 0} event berhasil disetujui. ${result.skipped || 0} dilewati karena statusnya sudah berubah.`);
     } catch (error) {
@@ -2532,6 +2528,7 @@ const logout = async () => {
           event.id === id ? { ...event, ...result.update } : event
         )
       );
+      await refreshAdminEventStats();
 
       setToast(`Status event: ${status}`);
     } catch (error: any) {
@@ -2567,6 +2564,7 @@ const logout = async () => {
 
       const deletedIds = new Set((result.deletedIds || []).map((id: string) => String(id)));
       setEvents((prev) => prev.filter((event) => !deletedIds.has(String(event.id))));
+      await refreshAdminEventStats();
       setSavedIds((prev) => prev.filter((id) => !deletedIds.has(String(id))));
       if (selectedEvent && deletedIds.has(String(selectedEvent.id))) setSelectedEvent(null);
       setSelectedDeleteEventIds([]);
@@ -5461,6 +5459,20 @@ const shareEvent = async (event: Event) => {
                           </div>
                         );
                       })()}
+                      <div className="mb-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
+                        {renderLocationDistributionDonut(
+                          "Distribusi Event Semua Provinsi",
+                          "Perbandingan jumlah event di setiap provinsi",
+                          (eventLocationStats?.provinces || []).map((province: any) => ({ label: province.name, value: Number(province.total || 0) }))
+                        )}
+                        {renderLocationDistributionDonut(
+                          "Distribusi Event Semua Kota",
+                          "Setiap kota dibedakan berdasarkan provinsinya",
+                          (eventLocationStats?.provinces || []).flatMap((province: any) =>
+                            (province.cities || []).map((city: any) => ({ label: `${city.name}, ${province.name}`, value: Number(city.total || 0) }))
+                          )
+                        )}
+                      </div>
                       <div className="rounded-xl border border-gray-100 p-3 dark:border-gray-800 sm:p-4">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                           <div>
