@@ -124,14 +124,21 @@ export async function GET(request: NextRequest) {
       const timeStatus = getEventTimeStatus(row.start_date, row.end_date, row.start_time, row.end_time, now);
       approvedTimeTotals[timeStatus] += 1;
 
+      // Missing province/city values remain explicit chart buckets so all
+      // approved posters are represented in province and city totals.
       if (provinceKey === "__missing_province__") {
-        const key = "__missing_province__";
-        if (!missing.has(key)) missing.set(key, createStats("Provinsi belum diisi"));
-        const stats = missing.get(key)!;
+        if (!missing.has("__missing_province__")) missing.set("__missing_province__", createStats("Provinsi belum diisi"));
+        const stats = missing.get("__missing_province__")!;
         stats.total += 1;
         stats.approved += 1;
         stats[timeStatus] += 1;
-        continue;
+      }
+      if (cityKey === "__missing_city__") {
+        if (!missing.has("__missing_city__")) missing.set("__missing_city__", createStats("Kota belum diisi"));
+        const stats = missing.get("__missing_city__")!;
+        stats.total += 1;
+        stats.approved += 1;
+        stats[timeStatus] += 1;
       }
 
       if (!provinces.has(provinceKey)) {
@@ -142,11 +149,8 @@ export async function GET(request: NextRequest) {
       province.approved += 1;
       province[timeStatus] += 1;
 
-      // Keep approved events with a missing city inside their province totals
-      // and city chart, so province, city, and poster totals reconcile.
-      const effectiveCityKey = cityKey || "__missing_city__";
       const effectiveCityName = cityKey ? cityName : "Kota belum diisi";
-      let city = province.cities.find((item) => normalizeLocation(item.name) === effectiveCityKey);
+      let city = province.cities.find((item) => normalizeLocation(item.name) === normalizeLocation(effectiveCityName));
       if (!city) {
         city = createStats(effectiveCityName);
         province.cities.push(city);
@@ -154,14 +158,6 @@ export async function GET(request: NextRequest) {
       city.total += 1;
       city.approved += 1;
       city[timeStatus] += 1;
-
-      if (cityKey === "__missing_city__") {
-        if (!missing.has("__missing_city__")) missing.set("__missing_city__", createStats("Kota belum diisi"));
-        const stats = missing.get("__missing_city__")!;
-        stats.total += 1;
-        stats.approved += 1;
-        stats[timeStatus] += 1;
-      }
     }
 
     const sorted = Array.from(provinces.values())
