@@ -5703,7 +5703,12 @@ const shareEvent = async (event: Event) => {
 
                   <button
                     type="button"
-                    onClick={() => setShowThisWeekOnly((value) => !value)}
+                    onClick={() => {
+                      // Pada dashboard Admin, filter Minggu Ini harus berdiri sendiri
+                      // dan tidak mewarisi status Upcoming/Ongoing yang dipilih sebelumnya.
+                      if (currentRole === "admin") setEventStatusTab("Semua");
+                      setShowThisWeekOnly((value) => !value);
+                    }}
                     aria-pressed={showThisWeekOnly}
                     className={`rounded-full px-4 py-2 text-sm font-bold ${
                       showThisWeekOnly
