@@ -2,42 +2,28 @@
 
 import { useEffect, useState } from "react";
 
-type AnnouncementSettings = {
-  title: string;
-  message: string;
-  button_text: string;
-  button_url: string;
+const ANNOUNCEMENT = {
+  title: "Bantu NGIPEN Terus Berkembang!",
+  message:
+    "NGIPEN hadir untuk membantu kamu menemukan informasi dan jadwal event jejepangan dari berbagai daerah di Indonesia. Dukunganmu melalui MAKICOS ID membantu kami menjaga website ini tetap berjalan, mengembangkan fitur, dan memperluas informasi event agar semakin banyak komunitas dapat terhubung.\n\nJika NGIPEN bermanfaat untukmu, yuk ikut mendukung perjalanannya!",
+  button_text: "SUPPORT US",
+  button_url: "https://trakteer.id/makicos.id/tip",
 };
 
 export default function AnnouncementPopup() {
-  const [settings, setSettings] = useState<AnnouncementSettings | null>(null);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    let active = true;
-
-    async function loadAnnouncement() {
-      try {
-        const response = await fetch("/api/announcement", {
-          method: "GET",
-          cache: "no-store",
-        });
-        if (!response.ok) return;
-
-        const data = await response.json();
-        if (!active || !data?.visible || !data?.settings) return;
-
-        setSettings(data.settings);
-        setVisible(true);
-      } catch (error) {
-        console.error("Gagal memuat Popup Announcement:", error);
-      }
+    // Popup tidak bergantung pada API atau Supabase.
+    // Role lokal hanya dipakai untuk mengatur tampilan, bukan otorisasi fitur.
+    try {
+      const savedRole = window.localStorage.getItem("ngipen_role");
+      if (savedRole === "user" || savedRole === "admin") return;
+    } catch {
+      // Jika localStorage tidak tersedia, perlakukan pengunjung sebagai Guest.
     }
 
-    void loadAnnouncement();
-    return () => {
-      active = false;
-    };
+    setVisible(true);
   }, []);
 
   useEffect(() => {
@@ -51,7 +37,7 @@ export default function AnnouncementPopup() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [visible]);
 
-  if (!visible || !settings) return null;
+  if (!visible) return null;
 
   return (
     <div
@@ -88,20 +74,20 @@ export default function AnnouncementPopup() {
             id="ngipen-announcement-title"
             className="mt-2 text-2xl font-black leading-tight text-gray-900 dark:text-white sm:text-3xl"
           >
-            {settings.title}
+            {ANNOUNCEMENT.title}
           </h2>
           <div className="mx-auto mt-4 h-1 w-16 rounded-full bg-gradient-to-r from-red-700 to-amber-400" />
-          <p className="mt-5 whitespace-pre-line text-sm leading-7 text-gray-600 dark:text-gray-300">
-            {settings.message}
+          <p className="mx-auto mt-5 whitespace-pre-line text-sm leading-7 text-gray-600 dark:text-gray-300">
+            {ANNOUNCEMENT.message}
           </p>
 
           <a
-            href={settings.button_url}
+            href={ANNOUNCEMENT.button_url}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-7 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-black tracking-[0.12em] text-white shadow-lg shadow-red-600/20 transition hover:-translate-y-0.5 hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-300 dark:focus:ring-red-900"
           >
-            ♥ <span>{settings.button_text}</span>
+            ♥ <span>{ANNOUNCEMENT.button_text}</span>
           </a>
           <button
             type="button"
