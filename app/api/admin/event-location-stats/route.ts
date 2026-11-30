@@ -29,6 +29,18 @@ function displayLocation(value: unknown) {
   return cleaned.toLocaleLowerCase("id-ID").replace(/(^|[ -])([a-z])/g, (_match, separator, letter) => separator + letter.toLocaleUpperCase("id-ID"));
 }
 
+type TimeStatus = "upcoming" | "ongoing" | "completed";
+
+function getEventTimeStatus(startDate: string | null, endDate: string | null, startTime: string | null, endTime: string | null, now: number): TimeStatus {
+  if (!startDate || !endDate) return "upcoming";
+  const start = new Date(`${startDate}T${startTime || "00:00:00"}+07:00`).getTime();
+  const end = new Date(`${endDate}T${endTime || "23:59:59"}+07:00`).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) return "upcoming";
+  if (now < start) return "upcoming";
+  if (now < end) return "ongoing";
+  return "completed";
+}
+
 export async function GET(request: NextRequest) {
   try {
     const token = request.cookies.get("ngipen_admin_session")?.value;
@@ -49,36 +61,68 @@ export async function GET(request: NextRequest) {
     }
     if (!session) return json({ error: "Sesi Admin tidak valid atau sudah berakhir." }, 401);
 
-    const allRows: Array<{ province: string | null; city: string | null; moderation_status: string | null; is_hidden: boolean | null }> = [];
-    const pageSize = 50;
+    type EventStatsRow = {
+      id: string;
+      province: string | null;
+      city: string | null;
+      moderation_status: string | null;
+      is_hidden: boolean | null;
+      start_date: string | null;
+      end_date: string | null;
+      start_time: string | null;
+      end_time: string | null;
+    };
+    const allRows: EventStatsRow[] = [];
+    const pageSize = 500;
+
+    // Ordering by a unique, stable key prevents offset pagination from returning
+    // duplicate or skipped rows between pages.
     for (let from = 0; ; from += pageSize) {
       const { data, error } = await supabase
         .from("events")
-        .select("province,city,moderation_status,is_hidden")
+        .select("id,province,city,moderation_status,is_hidden,start_date,end_date,start_time,end_time")
+        .order("id", { ascending: true })
         .range(from, from + pageSize - 1);
       if (error) {
         console.error("Admin location stats query error:", error);
         return json({ error: "Gagal mengambil statistik lokasi event." }, 500);
       }
-      const rows = data || [];
+      const rows = (data || []) as EventStatsRow[];
       allRows.push(...rows);
       if (rows.length < pageSize) break;
     }
 
-    type CityStats = { name: string; total: number; approved: number; pending: number; rejected: number; hidden: number };
+    type CityStats = {
+      name: string;
+      total: number;
+      approved: number;
+      upcoming: number;
+      ongoing: number;
+      completed: number;
+    };
     type ProvinceStats = CityStats & { cities: CityStats[] };
     const provinces = new Map<string, ProvinceStats>();
     const missing = new Map<string, CityStats>();
+    const createStats = (name: string): CityStats => ({
+      name, total: 0, approved: 0, upcoming: 0, ongoing: 0, completed: 0,
+    });
+    const now = Date.now();
 
-    const createStats = (name: string): CityStats => ({ name, total: 0, approved: 0, pending: 0, rejected: 0, hidden: 0 });
-    for (const row of allRows) {
+    // Location charts and poster details share the same population:
+    // approved, non-hidden events, regardless of whether their date is past,
+    // current, or in the future.
+    const approvedRows = allRows.filter(
+      (row) => row.is_hidden !== true && String(row.moderation_status || "").toLowerCase() === "approved"
+    );
+    const approvedTimeTotals = { total: approvedRows.length, upcoming: 0, ongoing: 0, completed: 0 };
+
+    for (const row of approvedRows) {
       const provinceName = displayLocation(row.province) || "Provinsi belum diisi";
       const cityName = displayLocation(row.city) || "Kota belum diisi";
       const provinceKey = normalizeLocation(row.province) || "__missing_province__";
       const cityKey = normalizeLocation(row.city) || "__missing_city__";
-      const hidden = row.is_hidden === true;
-      const status = hidden ? "hidden" : String(row.moderation_status || "").toLowerCase();
-      const bucket = status === "approved" ? "approved" : status === "pending" ? "pending" : status === "rejected" ? "rejected" : status === "hidden" ? "hidden" : "pending";
+      const timeStatus = getEventTimeStatus(row.start_date, row.end_date, row.start_time, row.end_time, now);
+      approvedTimeTotals[timeStatus] += 1;
 
       if (provinceKey === "__missing_province__" || cityKey === "__missing_city__") {
         const key = provinceKey === "__missing_province__" ? "__missing_province__" : "__missing_city__";
@@ -86,27 +130,37 @@ export async function GET(request: NextRequest) {
         if (!missing.has(key)) missing.set(key, createStats(label));
         const stats = missing.get(key)!;
         stats.total += 1;
-        stats[bucket] += 1;
+        stats.approved += 1;
+        stats[timeStatus] += 1;
         continue;
       }
 
-      if (!provinces.has(provinceKey)) provinces.set(provinceKey, { ...createStats(provinceName), cities: [] });
+      if (!provinces.has(provinceKey)) {
+        provinces.set(provinceKey, { ...createStats(provinceName), cities: [] });
+      }
       const province = provinces.get(provinceKey)!;
       province.total += 1;
-      province[bucket] += 1;
+      province.approved += 1;
+      province[timeStatus] += 1;
+
       let city = province.cities.find((item) => normalizeLocation(item.name) === cityKey);
       if (!city) {
         city = createStats(cityName);
         province.cities.push(city);
       }
       city.total += 1;
-      city[bucket] += 1;
+      city.approved += 1;
+      city[timeStatus] += 1;
     }
 
     const sorted = Array.from(provinces.values())
-      .map((province) => ({ ...province, cities: province.cities.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id")) }))
+      .map((province) => ({
+        ...province,
+        cities: province.cities.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id")),
+      }))
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "id"));
 
+    // Keep the moderation composition chart intact for all database events.
     const statusTotals = allRows.reduce(
       (totals, row) => {
         const status = row.is_hidden === true
@@ -130,6 +184,7 @@ export async function GET(request: NextRequest) {
       success: true,
       totalEvents: allRows.length,
       statusTotals,
+      approvedTimeTotals,
       provinceCount: sorted.length,
       provinces: sorted,
       missingLocations: Array.from(missing.values()),
