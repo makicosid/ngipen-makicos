@@ -5642,14 +5642,16 @@ const shareEvent = async (event: Event) => {
 
                       {selectedStatsProvince ? (() => {
                         const provinceStats = (eventLocationStats?.provinces || []).find((item: any) => item.name === selectedStatsProvince);
+                        const normalizeStatsLocation = (value: unknown) =>
+                          String(value || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("id-ID");
                         const provinceEvents = events.filter((event) =>
                           event.moderation_status === "Approved" &&
                           !event.is_hidden &&
-                          String(event.province || "").trim().replace(/\\s+/g, " ").toLocaleLowerCase("id-ID") === selectedStatsProvince.trim().replace(/\\s+/g, " ").toLocaleLowerCase("id-ID")
+                          (normalizeStatsLocation(event.province) || "provinsi belum diisi") === normalizeStatsLocation(selectedStatsProvince)
                         );
                         const cityGroups = new Map<string, { name: string; events: Event[] }>();
                         provinceEvents.forEach((event) => {
-                          const rawCity = String(event.city || "").trim().replace(/\\s+/g, " ");
+                          const rawCity = String(event.city || "").trim().replace(/\s+/g, " ");
                           const cityKey = rawCity ? rawCity.toLocaleLowerCase("id-ID") : "__missing_city__";
                           const cityName = rawCity || "Kota belum diisi";
                           if (!cityGroups.has(cityKey)) cityGroups.set(cityKey, { name: cityName, events: [] });
