@@ -286,6 +286,28 @@ body {
 }
 
 
+/* Admin dashboard tab transition. */
+@keyframes adminTabFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.admin-tab-fade-slide {
+  animation: adminTabFadeSlide 300ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-tab-fade-slide {
+    animation: none;
+  }
+}
+
 /* NGIPEN: restrained page transition only between Home and Talent Cosplay. */
 @keyframes ngipenRouteEnterFromRight {
   from { opacity: 0; filter: blur(3px); transform: translate3d(22px, 0, 0); }
