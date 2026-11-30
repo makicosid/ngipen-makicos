@@ -1224,12 +1224,29 @@ useEffect(() => {
           void refreshAdminEventStats();
         }
       )
-      .subscribe();
+      .subscribe((status, error) => {
+        if (status === "SUBSCRIBED") {
+          // Fetch a fresh snapshot after the realtime connection is confirmed.
+          // This closes the race where the first page request finishes before
+          // the subscription becomes active and misses a just-created event.
+          void refreshAdminEventStats();
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Realtime statistik event tidak tersambung:", status, error);
+        }
+      });
 
     return () => {
       void supabase.removeChannel(channel);
     };
   }, [currentRole, refreshAdminEventStats]);
+
+  // Always reconcile statistics when the Admin opens the statistics view.
+  // This is event-driven, not a timed/polling refresh.
+  useEffect(() => {
+    if (currentRole === "admin" && adminHomeTab === "event-statistics") {
+      void refreshAdminEventStats();
+    }
+  }, [currentRole, adminHomeTab, refreshAdminEventStats]);
 
   // Perbarui data ketika Admin kembali fokus ke dashboard.
   useEffect(() => {
